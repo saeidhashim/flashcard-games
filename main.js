@@ -480,7 +480,7 @@
     teardownRace();
     podiumG.visible = false;
     rebuildWorld(msg.track || 'canyon');
-    const set = window.FCG_SETS[0];
+    const set = window.FCG_raceSet ? window.FCG_raceSet() : window.FCG_SETS[0];
     const order = window.FCG_setOrder(set, msg.qseed);
     const built = [];
     let pending = msg.players.length;
