@@ -116,9 +116,15 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 .coolbar .ring{width:34px;height:34px;flex:none}
 
 /* ---------- results ---------- */
-#results{display:none;align-items:center;justify-content:center}
+#results{display:none;align-items:flex-end;justify-content:center;padding-bottom:22px;pointer-events:none}
 #results.on{display:flex}
-.rescard{width:480px;max-width:94vw;background:#fff;color:#14171A;border:3px solid #14171A;border-radius:26px;box-shadow:12px 12px 0 rgba(20,23,26,.4);padding:30px 34px}
+.rescard{width:480px;max-width:94vw;background:#fff;color:#14171A;border:3px solid #14171A;border-radius:26px;box-shadow:12px 12px 0 rgba(20,23,26,.4);padding:20px 26px;pointer-events:auto;max-height:52vh;overflow-y:auto}
+.maprow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px}
+.mapbtn{background:#fff;border:2.5px solid #14171A;border-radius:12px;padding:7px 11px;cursor:pointer;text-align:center;box-shadow:3px 3px 0 #14171A;min-width:128px}
+.mapbtn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #14171A}
+.mapbtn.sel{background:#14171A;color:#fff}
+.mapbtn .mn{font-family:'Archivo Black',sans-serif;font-size:12px;letter-spacing:1px}
+.mapbtn .mb{font-family:'Space Mono',monospace;font-size:10px;opacity:.65;margin-top:2px}
 .rescard h1{font-family:'Archivo Black',sans-serif;font-size:34px;text-align:center;margin:6px 0 18px}
 .resrow{display:flex;align-items:center;gap:14px;border:2.5px solid #14171A;border-radius:16px;padding:12px 16px;margin-bottom:10px;box-shadow:4px 4px 0 #14171A}
 .resrow .place{font-family:'Archivo Black',sans-serif;font-size:24px;width:52px;text-align:center;flex:none}
@@ -177,7 +183,7 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
     <div class="fld"><div class="k">BODY COLOR</div><div class="swatches" id="bodySw"></div></div>
     <div class="fld"><div class="k">TIRE COLOR</div><div class="swatches" id="tireSw"></div></div>
     <div class="fld"><div class="k">SMOKE COLOR</div><div class="swatches" id="smokeSw"></div></div>
-    <div class="fld"><div class="k">DRAW ON THE SIDES</div>
+    <div class="fld"><div class="k">DRAW ON THE HOOD</div>
       <div class="drawbox">
         <canvas id="drawCv" width="680" height="192"></canvas>
         <div class="drawclear" id="btnClearDraw">CLEAR</div>
@@ -207,9 +213,12 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
       <div class="fld"><div class="k" style="text-align:center">LAPS</div>
         <div class="lapsrow"><div class="numbtn" id="lapsMinus">−</div><div class="numval" id="lapsVal">3</div><div class="numbtn" id="lapsPlus">+</div></div>
       </div>
+      <div class="fld"><div class="k" style="text-align:center">MAP</div>
+        <div class="maprow" id="mapRow"></div>
+      </div>
       <div class="btn" id="btnStart">START RACE ▶</div>
     </div>
-    <div class="wait" id="guestWait" style="display:none">WAITING FOR THE HOST TO START<span class="dots"></span></div>
+    <div class="wait" id="guestWait" style="display:none">WAITING FOR THE HOST TO START<span class="dots"></span><div id="guestMap" style="margin-top:6px;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:1px"></div></div>
     <div class="note" id="lobbyNote"></div>
     <div class="btns" style="margin-top:14px"><div class="btn ghost" id="btnEdit">◀ EDIT RIDE</div></div>
   </div>
@@ -249,7 +258,7 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 <div class="screen" id="results">
   <div class="rescard">
     <div class="hk" style="justify-content:center;display:flex"><span class="sq"></span>&nbsp;RACE OVER</div>
-    <h1>RESULTS</h1>
+    <h1 id="resTitle">RESULTS</h1>
     <div id="resRows"></div>
     <div class="resbtns">
       <div class="btn" id="btnAgain" style="display:none">RACE AGAIN</div>
@@ -261,14 +270,14 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 
 <div id="banner"></div>
 
-<script src="three.min.js?v=2"></script>
+<script src="three.min.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="peerjs.min.js?v=2"></script>
-<script src="sets.js?v=2"></script>
-<script src="net.js?v=2"></script>
-<script src="car.js?v=2"></script>
-<script src="world.js?v=2"></script>
-<script src="game.js?v=2"></script>
-<script src="main.js?v=2"></script>
+<script src="peerjs.min.js?v=3"></script>
+<script src="sets.js?v=3"></script>
+<script src="net.js?v=3"></script>
+<script src="car.js?v=3"></script>
+<script src="world.js?v=3"></script>
+<script src="game.js?v=3"></script>
+<script src="main.js?v=3"></script>
 </body>
 </html>
