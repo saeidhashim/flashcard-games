@@ -131,11 +131,34 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 .resbtns{display:flex;gap:12px;margin-top:16px}
 .resbtns .btn{flex:1}
 
+/* ---------- fx: speed lines, center banners ---------- */
+#speedfx{position:absolute;inset:0;z-index:6;pointer-events:none}
+.fxb{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%);z-index:18;pointer-events:none;display:none;text-align:center;font-family:'Archivo Black',sans-serif;color:#fff;text-shadow:0 4px 0 #14171A,4px 0 0 #14171A,-4px 0 0 #14171A,0 -4px 0 #14171A,4px 8px 0 rgba(20,23,26,.45);animation:fxpop .45s cubic-bezier(.2,2.2,.4,1)}
+.fxb.big{font-size:72px;letter-spacing:3px}
+.fxb.small{font-size:40px;letter-spacing:2px}
+@keyframes fxpop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}60%{transform:translate(-50%,-50%) scale(1.12);opacity:1}100%{transform:translate(-50%,-50%) scale(1)}}
+.anssum{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:2px;color:#9aa0a8;text-align:center;margin-bottom:10px}
+
+/* ---------- touch controls ---------- */
+#touchui{display:none;position:absolute;inset:0;z-index:8;pointer-events:none}
+body[data-screen="race"].touchon #touchui{display:block}
+#joy{position:absolute;left:22px;bottom:26px;width:132px;height:132px;border-radius:50%;background:rgba(255,255,255,.18);border:2.5px solid rgba(255,255,255,.6);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;border-radius:50%;background:#fff;border:2.5px solid #14171A;box-shadow:3px 3px 0 #14171A;transform:translate(-50%,-50%)}
+.tpedal{position:absolute;width:96px;height:96px;border-radius:24px;border:2.5px solid #14171A;box-shadow:4px 4px 0 #14171A;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;font-family:'Space Mono',monospace;font-weight:700;font-size:13px;letter-spacing:1px;color:#14171A;user-select:none;-webkit-user-select:none}
+#btnGas{right:22px;bottom:26px;background:#5EE6AC}
+#btnBrake{right:22px;bottom:138px;background:#FF9DB8}
+#btnDrift{right:32px;bottom:250px;background:#FFE08A;width:76px;height:56px;font-size:11px}
 /* ---------- banner ---------- */
 #banner{position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:20;background:#FF5A6E;color:#fff;border:2.5px solid #14171A;border-radius:14px;box-shadow:4px 4px 0 #14171A;padding:12px 22px;font-family:'Space Mono',monospace;font-weight:700;font-size:13px;letter-spacing:2px;display:none}
 @media (max-width:760px){
   .hint{display:none}
   .panel{width:100%}
+  .fxb.big{font-size:44px}
+  .fxb.small{font-size:26px}
+  .fxb{top:26%}
+  .hud{padding:14px 16px}
+  .pill{font-size:12px}
+  .posbadge{transform:scale(.85);transform-origin:top right}
 }
 </style>
 </head>
@@ -156,6 +179,7 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
       <div class="btn ghost" id="btnJoin">JOIN ▶</div>
     </div>
     <div class="err" id="homeErr"></div>
+    <div class="btn ghost" id="btnGarage" style="width:100%;margin-bottom:12px">🛠 GARAGE</div>
     <div class="homefoot">FREE P2P ROOMS · THE HOST KEEPS THEIR TAB OPEN</div>
   </div>
 </div>
@@ -175,7 +199,10 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
     <div class="fld"><div class="k">VEHICLE</div><div class="swatches" id="modelSw" style="gap:8px"></div></div>
     <div class="fld"><div class="k">BODY COLOR</div><div class="swatches" id="bodySw"></div></div>
     <div class="fld"><div class="k">SMOKE COLOR</div><div class="swatches" id="smokeSw"></div></div>
-    <div class="btns"><div class="btn ghost" id="btnRandom">RANDOMIZE</div><div class="btn" id="btnReady">READY ▶</div></div>
+    <div class="fld"><div class="k">NUMBER PLATE</div>
+      <input class="namebox" id="fPlate" maxlength="13" placeholder="KL 07 AB 1234" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="btns"><div class="btn ghost" id="btnGarageBack">◀ BACK</div><div class="btn ghost" id="btnRandom">RANDOMIZE</div><div class="btn" id="btnReady">READY ▶</div></div>
   </div>
 </div>
 
@@ -205,12 +232,14 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
     </div>
     <div class="wait" id="guestWait" style="display:none">WAITING FOR THE HOST TO START<span class="dots"></span><div id="guestMap" style="margin-top:6px;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:1px"></div></div>
     <div class="note" id="lobbyNote"></div>
-    <div class="btns" style="margin-top:14px"><div class="btn ghost" id="btnEdit">◀ EDIT RIDE</div></div>
+    <div class="btns" style="margin-top:14px"><div class="btn ghost" id="btnEdit">◀ EDIT RIDE</div><div class="btn ghost" id="btnLobbyHome">⌂ HOME</div></div>
   </div>
 </div>
 
 <!-- RACE -->
 <div class="screen" id="race">
+  <canvas id="speedfx"></canvas>
+  <div id="fxbanner" class="fxb small" style="display:none"></div>
   <div class="hud">
     <div class="pill"><span id="lapnum">LAP 1 / 3</span>
       <span class="segs" id="lapsegs"><span class="seg now"></span><span class="seg"></span><span class="seg"></span></span>
@@ -219,7 +248,13 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
   </div>
   <div class="minimap"><svg width="128" height="128" id="mmsvg"></svg></div>
   <div class="brand">FLASHCARD GAMES · FLASHCARD GP</div>
-  <div class="hint">W A S D DRIVE · SPACE BRAKE</div>
+  <div class="hint">W A S D DRIVE · SPACE DRIFT · M SOUND</div>
+  <div id="touchui">
+    <div id="joy"><div id="knob"></div></div>
+    <div class="tpedal" id="btnDrift">DRIFT</div>
+    <div class="tpedal" id="btnBrake">BRAKE</div>
+    <div class="tpedal" id="btnGas">GAS</div>
+  </div>
   <div id="countdown">3</div>
 </div>
 
@@ -244,6 +279,7 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
   <div class="rescard">
     <div class="hk" style="justify-content:center;display:flex"><span class="sq"></span>&nbsp;RACE OVER</div>
     <h1 id="resTitle">RESULTS</h1>
+    <div class="anssum" id="resAnswers"></div>
     <div id="resRows"></div>
     <div class="resbtns">
       <div class="btn" id="btnAgain" style="display:none">RACE AGAIN</div>
@@ -255,14 +291,15 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 
 <div id="banner"></div>
 
-<script src="three.min.js?v=4"></script>
+<script src="three.min.js?v=5"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="peerjs.min.js?v=4"></script>
-<script src="sets.js?v=4"></script>
-<script src="net.js?v=4"></script>
-<script src="car.js?v=4"></script>
-<script src="world.js?v=4"></script>
-<script src="game.js?v=4"></script>
-<script src="main.js?v=4"></script>
+<script src="peerjs.min.js?v=5"></script>
+<script src="sets.js?v=5"></script>
+<script src="net.js?v=5"></script>
+<script src="sound.js?v=5"></script>
+<script src="car.js?v=5"></script>
+<script src="world.js?v=5"></script>
+<script src="game.js?v=5"></script>
+<script src="main.js?v=5"></script>
 </body>
 </html>
