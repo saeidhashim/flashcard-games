@@ -171,12 +171,7 @@
     fanfare: () => {
       [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.34, 'triangle', 0.3, i * 0.13));
     },
-    click: () => tone(660, 0.05, 'square', 0.12),
-    pitgun: () => {
-      // F1 wheel-gun rattle
-      noiseBurst(0.45, 0.3, 2600, 500);
-      for (let i = 0; i < 5; i++) tone(180 + (i % 2) * 40, 0.05, 'square', 0.1, i * 0.08);
-    }
+    click: () => tone(660, 0.05, 'square', 0.12)
   };
 
   window.addEventListener('keydown', e => {
