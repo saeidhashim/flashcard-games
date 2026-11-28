@@ -58,10 +58,6 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 .swatches{display:flex;gap:10px;flex-wrap:wrap}
 .sw{width:34px;height:34px;border-radius:50%;border:2.5px solid #14171A;cursor:pointer}
 .sw.sel{box-shadow:0 0 0 3px #fff,0 0 0 6px #14171A}
-.drawbox{border:2.5px solid #14171A;border-radius:14px;height:96px;position:relative;overflow:hidden;background:#f6f8fa;box-shadow:4px 4px 0 #14171A}
-.drawbox canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-.drawbox .tap{position:absolute;right:10px;bottom:8px;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:2px;color:#9aa0a8;pointer-events:none}
-.drawclear{position:absolute;right:8px;top:8px;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:1px;background:#fff;border:2px solid #14171A;border-radius:8px;padding:3px 8px;cursor:pointer;z-index:2}
 .btns{display:flex;gap:12px;margin-top:8px}
 .btns .btn{flex:1}
 
@@ -176,20 +172,9 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
     <div class="fld"><div class="k">NAME</div>
       <input class="namebox" id="fName" maxlength="10" placeholder="SPEEDY" autocomplete="off" spellcheck="false">
     </div>
-    <div class="fld"><div class="k">NUMBER</div>
-      <div class="numrow"><div class="numbtn" id="numMinus">−</div><div class="numval" id="numVal">07</div><div class="numbtn" id="numPlus">+</div></div>
-    </div>
-    <div class="fld"><div class="k">CAR MODEL</div><div class="swatches" id="modelSw" style="gap:8px"></div></div>
+    <div class="fld"><div class="k">VEHICLE</div><div class="swatches" id="modelSw" style="gap:8px"></div></div>
     <div class="fld"><div class="k">BODY COLOR</div><div class="swatches" id="bodySw"></div></div>
-    <div class="fld"><div class="k">TIRE COLOR</div><div class="swatches" id="tireSw"></div></div>
     <div class="fld"><div class="k">SMOKE COLOR</div><div class="swatches" id="smokeSw"></div></div>
-    <div class="fld"><div class="k">DRAW ON THE HOOD</div>
-      <div class="drawbox">
-        <canvas id="drawCv" width="680" height="192"></canvas>
-        <div class="drawclear" id="btnClearDraw">CLEAR</div>
-        <div class="tap">DRAW WITH YOUR FINGER OR MOUSE</div>
-      </div>
-    </div>
     <div class="btns"><div class="btn ghost" id="btnRandom">RANDOMIZE</div><div class="btn" id="btnReady">READY ▶</div></div>
   </div>
 </div>
@@ -270,14 +255,14 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 
 <div id="banner"></div>
 
-<script src="three.min.js?v=3"></script>
+<script src="three.min.js?v=4"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="peerjs.min.js?v=3"></script>
-<script src="sets.js?v=3"></script>
-<script src="net.js?v=3"></script>
-<script src="car.js?v=3"></script>
-<script src="world.js?v=3"></script>
-<script src="game.js?v=3"></script>
-<script src="main.js?v=3"></script>
+<script src="peerjs.min.js?v=4"></script>
+<script src="sets.js?v=4"></script>
+<script src="net.js?v=4"></script>
+<script src="car.js?v=4"></script>
+<script src="world.js?v=4"></script>
+<script src="game.js?v=4"></script>
+<script src="main.js?v=4"></script>
 </body>
 </html>
