@@ -3,7 +3,8 @@
    The look matches the approved mock: dark asphalt, painted lines, kerbs,
    pine forest, white fences, purple mountains, ferris wheel, balloons, confetti. */
 (function () {
-  const R = 60, TRACK_W = 11;
+  const R = 60;
+  let TRACK_W = 16; // per-track road width: three lanes everywhere except Cone Alley
 
   // ---------- the five circuits ----------
   // ctrl points: [x, z] in units of R, y absolute elevation.
@@ -96,6 +97,7 @@
 
   function buildWorld(scene, trackId) {
     const def = TRACKS[trackId] || TRACKS.canyon;
+    TRACK_W = def.id === 'cones' ? 5.5 : 16; // one very tough single lane; three lanes elsewhere
     const NIGHT = def.id === 'night';
     const root = new THREE.Group(); scene.add(root);
     scene.fog = new THREE.Fog(def.fog, NIGHT ? 85 : 110, NIGHT ? 300 : 380);
@@ -295,22 +297,25 @@
       root.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })));
     })();
 
-    // center line: straight dashes, evenly spaced along the road
+    // lane lines: two dashed dividers on three-lane roads, single center dash on Cone Alley
     (function () {
       const DASH = 2.6, GAP = 3.4, HW = 0.17;
+      const lanes = TRACK_W >= 12 ? [-TRACK_W / 6, TRACK_W / 6] : [0];
       const nD = Math.floor(TRACK_LEN / (DASH + GAP));
       const pos = [], idx = [];
-      for (let i = 0; i < nD; i++) {
-        const t0 = (i * (DASH + GAP)) / TRACK_LEN, t1 = (i * (DASH + GAP) + DASH) / TRACK_LEN;
-        const f0 = frameAt(t0), f1 = frameAt(t1);
-        const b = pos.length / 3;
-        pos.push(
-          f0.p.x + f0.nx * HW, f0.p.y + 0.045, f0.p.z + f0.nz * HW,
-          f0.p.x - f0.nx * HW, f0.p.y + 0.045, f0.p.z - f0.nz * HW,
-          f1.p.x + f1.nx * HW, f1.p.y + 0.045, f1.p.z + f1.nz * HW,
-          f1.p.x - f1.nx * HW, f1.p.y + 0.045, f1.p.z - f1.nz * HW);
-        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-      }
+      lanes.forEach(lat => {
+        for (let i = 0; i < nD; i++) {
+          const t0 = (i * (DASH + GAP)) / TRACK_LEN, t1 = (i * (DASH + GAP) + DASH) / TRACK_LEN;
+          const f0 = frameAt(t0), f1 = frameAt(t1);
+          const b = pos.length / 3;
+          pos.push(
+            f0.p.x + f0.nx * (lat + HW), f0.p.y + 0.045, f0.p.z + f0.nz * (lat + HW),
+            f0.p.x + f0.nx * (lat - HW), f0.p.y + 0.045, f0.p.z + f0.nz * (lat - HW),
+            f1.p.x + f1.nx * (lat + HW), f1.p.y + 0.045, f1.p.z + f1.nz * (lat + HW),
+            f1.p.x + f1.nx * (lat - HW), f1.p.y + 0.045, f1.p.z + f1.nz * (lat - HW));
+          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+      });
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx);
