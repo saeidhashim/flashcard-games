@@ -147,6 +147,14 @@
     gp:    { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/race.glb',            label: 'GP RACER' },
     ion:   { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/race-future.glb',     label: 'ION-X' }
   };
+  // hood decal anchor per model (normalized car: length ~4.3, nose +Z).
+  // Height and slope are measured off the actual body mesh at runtime.
+  const HOOD = {
+    apex:  { z: 1.45, w: 1.25, l: 0.75 },
+    comet: { z: 1.30, w: 1.20, l: 0.75 },
+    gp:    { z: 1.60, w: 1.00, l: 0.70 },
+    ion:   { z: 1.42, w: 0.82, l: 0.58 }
+  };
   const _templates = {};
   let _loaded = false;
   function loadModels(done) {
@@ -210,7 +218,6 @@
     const tpl = _templates[cfg.model] || _templates.apex;
     if (!tpl) return makeCar(cfg); // fallback to the built wedge until models load
     const g = tpl.clone(true);
-    const hubTint = new THREE.Color(cfg.tire || 0xffffff).lerp(new THREE.Color(0xffffff), 0.4);
     const wheels = [], steerWheels = [];
     g.traverse(o => {
       if (!o.isMesh) return;
@@ -223,7 +230,11 @@
           o.material.color.set(cfg.body);
         }
       } else if (n.indexOf('wheel') === 0) {
-        o.material.color.copy(hubTint);
+        // the GLB wheels are a single textured mesh, so a light tint was
+        // invisible: drop the colormap and recolor the whole wheel solid
+        o.material.map = null;
+        o.material.color.set(cfg.tire || 0x2A2D34);
+        o.material.needsUpdate = true;
         o.rotation.order = 'YXZ';
         wheels.push(o);
         if (n.indexOf('front') >= 0) steerWheels.push(o);
@@ -236,16 +247,38 @@
       pl.position.set(side * 1.12, 0.62, 0); pl.rotation.y = side * Math.PI / 2;
       g.add(pl);
     });
-    // player drawing as side decals
+    // player drawing as a hood decal (per-model anchor, faces up, top toward the windshield)
     if (cfg.draw) {
+      const hood = HOOD[cfg.model] || HOOD.apex;
       const dt = new THREE.CanvasTexture(cfg.draw);
-      [-1, 1].forEach(side => {
-        const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.55),
-          new THREE.MeshBasicMaterial({ map: dt, transparent: true }));
-        pl.position.set(side * 1.13, 0.55, -0.2); pl.rotation.y = side * Math.PI / 2;
-        if (side < 0) pl.rotation.y += Math.PI;
-        g.add(pl);
-      });
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(hood.w, hood.l),
+        new THREE.MeshBasicMaterial({ map: dt, transparent: true }));
+      // measure the real hood surface: raycast down over the decal footprint
+      g.updateMatrixWorld(true);
+      const ray = new THREE.Raycaster();
+      let top = -Infinity;
+      const surf = [];
+      for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
+        const sx = ix * hood.w * 0.32, sz = hood.z + iz * hood.l * 0.32;
+        ray.set(new THREE.Vector3(sx, 6, sz), new THREE.Vector3(0, -1, 0));
+        const hit = ray.intersectObject(g, true).filter(h => (h.object.name || '').indexOf('wheel') !== 0)[0];
+        if (hit) { surf.push({ z: sz, y: hit.point.y }); if (hit.point.y > top) top = hit.point.y; }
+      }
+      let y = top > -Infinity ? top + 0.05 : 0.9;
+      // slope: front column vs back column average height
+      const back = surf.filter(s => s.z < hood.z - hood.l * 0.2);
+      const front = surf.filter(s => s.z > hood.z + hood.l * 0.2);
+      let tilt = 0;
+      if (back.length && front.length) {
+        const by = back.reduce((a, s) => a + s.y, 0) / back.length;
+        const fy = front.reduce((a, s) => a + s.y, 0) / front.length;
+        tilt = Math.atan2(by - fy, hood.l * 0.64);
+        // recenter on the slope midpoint so the card floats evenly
+        y = Math.max(by, fy) + 0.05 + Math.abs(by - fy) / 2;
+      }
+      pl.rotation.x = -Math.PI / 2 + tilt;
+      pl.position.set(0, y, hood.z);
+      g.add(pl);
     }
     // soft blob shadow
     const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16),
