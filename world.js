@@ -1113,7 +1113,7 @@
         root.add(g);
       }
       [['FLASHCARD GP', '#FFE9A8'], ['NITRO', '#9BD8FF'], ['GO! GO! GO!', '#FF9DB8'], ['TURBO', '#5EE6AC'],
-       ['SPEED', '#FFE08A'], ['LAP TIME', '#C9B8EF'], ['VROOM', '#FF8A66'], ['PIT CREW', '#8CE8C0']]
+       ['SPEED', '#FFE08A'], ['LAP TIME', '#C9B8EF'], ['VROOM', '#FF8A66'], ['MARINA', '#8CE8C0']]
         .forEach((a, i) => ledBoard((0.93 + i * 0.017) % 1, i % 2 ? 1 : -1, a[0], a[1]));
     }
 
