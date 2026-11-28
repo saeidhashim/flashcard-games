@@ -1,6 +1,6 @@
 /* game.js — Flashcard GP race engine: arcade physics, laps, MCQ checkpoints, HUD. */
 (function () {
-  const MAXF = 34, ACC = 26, BRK = 42, GRIP = 5.2, TURN = 2.35, GRASS_MAX = 13;
+  const MAXF = 34, ACC = 26, BRK = 42, GRIP = 5.2, TURN = 2.35, GRASS_MAX = 8.5;
 
   function angleLerp(a, b, k) {
     let d = b - a;
@@ -39,7 +39,7 @@
           group: car, gridIndex: i,
           pos: new THREE.Vector3(), yaw: 0, speed: 0, vx: 0, vz: 0,
           t: 0, prevT: 0, lap: -1, finished: false, finishTime: 0,
-          tx: 0, tz: 0, tyaw: 0, tspeed: 0, hasRemote: false,
+          tx: 0, tz: 0, ty: 0, tyaw: 0, tspeed: 0, hasRemote: false,
           aiPace: p.kind === 'ai' ? 0.82 + (i % 3) * 0.07 : 1.0, aiWait: 0, aiLane: p.kind === 'ai' ? (i % 2 === 0 ? 1.5 : -1.5) : 0
         };
         // grid: two columns behind the line
@@ -48,9 +48,10 @@
         const lane = (col === 0 ? 1.7 : -1.7);
         const gp = this.world.curve.getPointAt(gt), gtan = this.world.curve.getTangentAt(gt);
         const nx = -gtan.z, nz = gtan.x;
-        pl.pos.set(gp.x + nx * lane, 0, gp.z + nz * lane);
+        pl.pos.set(gp.x + nx * lane, gp.y, gp.z + nz * lane);
         pl.yaw = Math.atan2(gtan.x, gtan.z);
         pl.t = gt; pl.prevT = gt;
+        pl.group.rotation.order = 'YXZ';
         pl.group.position.copy(pl.pos); pl.group.rotation.y = pl.yaw;
         this.players.push(pl);
       });
@@ -160,13 +161,13 @@
     applyRemote(id, s) {
       const p = this.players.find(x => x.id === id);
       if (!p || p.kind !== 'remote') return;
-      p.tx = s.x; p.tz = s.z; p.tyaw = s.yaw; p.tspeed = s.v || 0;
+      p.tx = s.x; p.tz = s.z; p.ty = s.y || 0; p.tyaw = s.yaw; p.tspeed = s.v || 0;
       p.t = s.t; p.lap = s.lap; p.finished = !!s.f; p.finishTime = s.time || 0;
       p.hasRemote = true;
     }
     localState() {
       const m = this.me;
-      return { x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), yaw: +m.yaw.toFixed(3),
+      return { x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), y: +m.pos.y.toFixed(2), yaw: +m.yaw.toFixed(3),
                v: +m.speed.toFixed(1), t: +m.t.toFixed(4), lap: m.lap, f: m.finished, time: +m.finishTime.toFixed(2) };
     }
     standings() {
@@ -207,8 +208,12 @@
         // wheels
         const spin = p.speed * dt / 0.5;
         p.group.userData.wheels.forEach(w => { w.rotation.x += spin; });
+        // slope pitch
+        const tan = this.world.curve.getTangentAt(p.t);
+        const pitch = Math.atan2(tan.y, Math.hypot(tan.x, tan.z) || 1e-6);
         p.group.position.copy(p.pos);
         p.group.rotation.y = p.yaw;
+        p.group.rotation.x = -pitch * Math.min(1, Math.abs(p.speed) / 6 + 0.4);
       });
 
       // MCQ state machine (loop-driven so tests can step deterministically)
@@ -285,9 +290,9 @@
       if (this.me) {
         const m = this.me;
         const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
-        const camT = new THREE.Vector3(m.pos.x - fx * 9.5, 4.4, m.pos.z - fz * 9.5);
+        const camT = new THREE.Vector3(m.pos.x - fx * 9.5, m.pos.y + 4.6, m.pos.z - fz * 9.5);
         this.camera.position.lerp(camT, 1 - Math.exp(-6 * dt));
-        this.camera.lookAt(m.pos.x + fx * 9, 1.2, m.pos.z + fz * 9);
+        this.camera.lookAt(m.pos.x + fx * 9, m.pos.y + 1.2, m.pos.z + fz * 9);
       }
     }
 
@@ -340,6 +345,7 @@
       const k = 1 - Math.exp(-10 * dt);
       p.pos.x += (p.tx - p.pos.x) * k;
       p.pos.z += (p.tz - p.pos.z) * k;
+      p.pos.y += ((p.ty || 0) - p.pos.y) * k;
       p.yaw = angleLerp(p.yaw, p.tyaw, k);
       p.speed += (p.tspeed - p.speed) * k;
     }
@@ -365,11 +371,13 @@
       p.vz += (fz * p.speed - p.vz) * blend;
       p.pos.x += p.vx * dt; p.pos.z += p.vz * dt;
 
-      // grass + soft wall
+      // grass + soft wall + road height
       const tr = this.world.tracker.track(p.pos, p.t);
       const hw = this.world.TRACK_W / 2;
+      p.pos.y += (tr.y - p.pos.y) * Math.min(1, 14 * dt);
       if (Math.abs(tr.lateral) > hw + 0.7) {
-        if (p.speed > GRASS_MAX) p.speed = Math.max(GRASS_MAX, p.speed - 40 * dt);
+        if (p.speed > GRASS_MAX) p.speed = Math.max(GRASS_MAX, p.speed - 60 * dt);
+        else p.speed = Math.min(p.speed, GRASS_MAX);
         if (Math.abs(tr.lateral) > hw + 3.6) {
           // push back inside
           const nx = (p.pos.x - tr.x) / Math.abs(tr.lateral || 0.001);
