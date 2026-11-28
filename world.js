@@ -71,14 +71,28 @@
                   [0.67, 0.25], [0.79, -0.25], [0.90, 0.3]]
     },
     night: {
-      id: 'night', name: 'MIDNIGHT GP', blurb: 'floodlights & full crowd',
+      id: 'night', name: 'SINGAPORE', blurb: 'night street circuit',
       fog: 0x0A0E2A, ground: 0x14503C,
+      // Singapore-style night street circuit: flat, walled, 12 real corner types.
+      // start/finish straight at the bottom; T1 90L, T2 90R, T3 hairpin,
+      // kink + 90R, long back straight, 90L, sling chicane, 90L, 90R,
+      // Merlion hairpin, 90R, 90L, final 90L home.
       ctrl: [
-        [0.00, -1.30, 0], [0.60, -1.30, 0], [1.15, -1.22, 0.3], [1.55, -0.95, 1.5],
-        [1.62, -0.45, 3], [1.42, 0.05, 4.5], [1.10, 0.38, 5.5], [1.12, 0.78, 6],
-        [0.78, 1.02, 6.5], [0.30, 1.12, 7], [-0.18, 1.00, 6], [-0.52, 0.72, 4.5],
-        [-0.88, 0.48, 2.5], [-1.22, 0.08, 1], [-1.18, -0.42, 0.3], [-0.88, -0.82, 0],
-        [-0.45, -1.14, 0]],
+        [-0.85, -1.32, 0], [-0.30, -1.32, 0], [0.30, -1.30, 0],
+        [0.58, -1.26, 0], [0.62, -1.22, 0], [0.70, -1.00, 0],
+        [0.74, -0.72, 0], [0.80, -0.50, 0], [1.02, -0.42, 0],
+        [1.30, -0.40, 0], [1.50, -0.34, 0], [1.54, -0.10, 0],
+        [1.36, 0.04, 0], [1.02, 0.08, 0], [0.78, 0.16, 0],
+        [0.66, 0.34, 0], [0.60, 0.70, 0], [0.60, 1.10, 0],
+        [0.56, 1.42, 0], [0.34, 1.56, 0], [0.05, 1.60, 0],
+        [-0.18, 1.50, 0], [-0.34, 1.62, 0], [-0.52, 1.56, 0],
+        [-0.75, 1.50, 0], [-0.92, 1.34, 0], [-0.96, 1.10, 0],
+        [-0.98, 0.85, 0], [-1.02, 0.66, 0], [-1.24, 0.58, 0],
+        [-1.44, 0.52, 0], [-1.50, 0.30, 0], [-1.34, 0.16, 0],
+        [-1.05, 0.14, 0], [-0.80, 0.08, 0], [-0.66, -0.10, 0],
+        [-0.60, -0.45, 0], [-0.62, -0.70, 0], [-0.85, -0.80, 0],
+        [-1.10, -0.86, 0], [-1.28, -0.94, 0], [-1.34, -1.14, 0],
+        [-1.30, -1.30, 0]],
       mountains: []
     },
     park: {
@@ -233,11 +247,13 @@
 
     // road ribbon + rocky embankment down to the ground
     (function buildRoad() {
-      const N = 420, pos = [], idx = [], epos = [], eidx = [];
+      const N = 420, pos = [], idx = [], epos = [], eidx = [], uvs = [];
       const hl = TRACK_W / 2, eh = TRACK_W / 2 + 2.6;
       for (let i = 0; i <= N; i++) {
         const f = frameAt(i / N), p = f.p, nx = f.nx, nz = f.nz;
         pos.push(p.x + nx * hl, p.y + 0.02, p.z + nz * hl, p.x - nx * hl, p.y + 0.02, p.z - nz * hl);
+        const v = (i / N) * TRACK_LEN / 7;
+        uvs.push(1, v, 0, v);
         // embankment: wider shelf under the road + skirts to the ground
         const ey = p.y - 0.55;
         epos.push(p.x + nx * eh, ey, p.z + nz * eh, p.x - nx * eh, ey, p.z - nz * eh,
@@ -254,8 +270,38 @@
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       g.setIndex(idx); g.computeVertexNormals();
-      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3E4257, flatShading: true, roughness: 1, side: THREE.DoubleSide })));
+      let roadMat = new THREE.MeshStandardMaterial({ color: 0x3E4257, flatShading: true, roughness: 1, side: THREE.DoubleSide });
+      if (NIGHT) {
+        // Singapore street asphalt: speckle, patch repairs, tire wear on the racing line
+        const at = circleTexture(ctx => {
+          ctx.fillStyle = '#444963'; ctx.fillRect(0, 0, 256, 256);
+          const rr = (function (s) { return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })(5150);
+          for (let i = 0; i < 900; i++) {
+            const g2 = 58 + Math.floor(rr() * 34);
+            ctx.fillStyle = 'rgba(' + g2 + ',' + (g2 + 3) + ',' + (g2 + 16) + ',' + (0.25 + rr() * 0.4) + ')';
+            ctx.fillRect(rr() * 256, rr() * 256, 1 + rr() * 2, 1 + rr() * 2);
+          }
+          // patch repairs
+          for (let i = 0; i < 5; i++) {
+            ctx.fillStyle = 'rgba(30,33,48,' + (0.12 + rr() * 0.15) + ')';
+            ctx.fillRect(rr() * 220, rr() * 200, 20 + rr() * 36, 30 + rr() * 60);
+          }
+          // tire wear bands on the racing line
+          [[70, 26], [186, 26]].forEach(b => {
+            const grad = ctx.createLinearGradient(b[0] - b[1], 0, b[0] + b[1], 0);
+            grad.addColorStop(0, 'rgba(22,25,38,0)');
+            grad.addColorStop(0.5, 'rgba(22,25,38,0.34)');
+            grad.addColorStop(1, 'rgba(22,25,38,0)');
+            ctx.fillStyle = grad; ctx.fillRect(b[0] - b[1], 0, b[1] * 2, 256);
+          });
+        });
+        at.wrapT = THREE.RepeatWrapping;
+        at.wrapS = THREE.ClampToEdgeWrapping;
+        roadMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, map: at, flatShading: true, roughness: 0.96, side: THREE.DoubleSide });
+      }
+      root.add(new THREE.Mesh(g, roadMat));
       if (def.id !== 'park') { // THEME PARK floats its road on coaster pillars instead
       const eg = new THREE.BufferGeometry();
       eg.setAttribute('position', new THREE.Float32BufferAttribute(epos, 3));
@@ -268,12 +314,13 @@
     const kerbR = new THREE.MeshStandardMaterial({ color: 0xff5a6e, flatShading: true, roughness: 1 });
     const kerbW = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
     const KLEN = 1.62, KN = Math.ceil(TRACK_LEN / KLEN);
-    const kerbG = new THREE.BoxGeometry(1.05, 0.2, KLEN + 0.12);
+    const kerbG = NIGHT ? new THREE.BoxGeometry(1.4, 0.12, KLEN + 0.12) : new THREE.BoxGeometry(1.05, 0.2, KLEN + 0.12);
+    const koff = NIGHT ? TRACK_W / 2 + 0.72 : TRACK_W / 2 + 0.55;
     for (let i = 0; i < KN; i++) {
       const f = frameAt(i / KN), p = f.p;
       [-1, 1].forEach(side => {
         const k = new THREE.Mesh(kerbG, (i % 2 === 0) ? kerbR : kerbW);
-        k.position.set(p.x + f.nx * side * (TRACK_W / 2 + 0.55), p.y + 0.08, p.z + f.nz * side * (TRACK_W / 2 + 0.55));
+        k.position.set(p.x + f.nx * side * koff, p.y + 0.06, p.z + f.nz * side * koff);
         k.rotation.order = 'YXZ'; k.rotation.y = f.yaw; k.rotation.x = -f.pitch;
         root.add(k);
       });
@@ -829,7 +876,7 @@
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0.85, color: 0xFFF2C0 }));
         halo.position.y = 15; halo.scale.set(13, 13, 1); g.add(halo);
         const pool = new THREE.Mesh(new THREE.CircleGeometry(11, 20),
-          new THREE.MeshBasicMaterial({ color: 0xFFE9B0, transparent: true, opacity: 0.10, blending: THREE.AdditiveBlending, depthWrite: false }));
+          new THREE.MeshBasicMaterial({ color: 0xFFE9B0, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false }));
         pool.rotation.x = -Math.PI / 2; pool.position.set(f.p.x - bx, 0.12, f.p.z - bz); g.add(pool);
         g.position.set(bx, f.p.y, bz);
         g.rotation.y = Math.atan2(f.p.x - bx, f.p.z - bz);
@@ -837,26 +884,12 @@
         return { x: bx, y: f.p.y + 15, z: bz, tx: f.p.x, ty: f.p.y, tz: f.p.z };
       }
       const spots = [];
-      for (let i = 0; i < 12; i++) spots.push(floodlight((i / 12 + 0.02) % 1, i % 2 ? 1 : -1));
-      [0, 3, 6, 9].forEach(si => {
+      for (let i = 0; i < 22; i++) spots.push(floodlight((i / 22 + 0.01) % 1, i % 2 ? 1 : -1));
+      [0, 4, 7, 11, 15, 18].forEach(si => {
         const s = spots[si];
-        const spot = new THREE.SpotLight(0xFFF2CC, 1.3, 85, 0.75, 0.6, 1);
+        const spot = new THREE.SpotLight(0xFFF2CC, 0.7, 70, 0.55, 0.65, 1);
         spot.position.set(s.x, s.y, s.z); spot.target.position.set(s.tx, s.ty, s.tz);
         root.add(spot); root.add(spot.target);
-      });
-
-      // F1 tire barriers on the corners (red/white stacked walls along the edge)
-      const tireR = new THREE.MeshStandardMaterial({ color: 0xE33E50, flatShading: true, roughness: 1 });
-      const tireW = new THREE.MeshStandardMaterial({ color: 0xF2F2F0, flatShading: true, roughness: 1 });
-      const tireG = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 8);
-      [[0.09, 0.21, 1], [0.40, 0.53, -1], [0.56, 0.64, 1], [0.85, 0.96, -1]].forEach(rg => {
-        const n = Math.ceil((rg[1] - rg[0]) * TRACK_LEN / 1.15);
-        for (let i = 0; i <= n; i++) {
-          const f = frameAt(rg[0] + (rg[1] - rg[0]) * i / n);
-          const tire = new THREE.Mesh(tireG, i % 2 ? tireR : tireW);
-          tire.position.set(f.p.x + f.nx * rg[2] * (TRACK_W / 2 + 1.1), f.p.y + 0.55, f.p.z + f.nz * rg[2] * (TRACK_W / 2 + 1.1));
-          root.add(tire);
-        }
       });
 
       // grandstands with instanced bouncing crowds
@@ -903,12 +936,16 @@
         root.add(g);
         if (!mainCrowd || n > mainCrowd.count) mainCrowd = { inst, base, count: n };
       }
-      grandstand(0.04, -1, 6, 22, true);
-      grandstand(0.17, 1, 4, 14, false);
-      grandstand(0.33, -1, 4, 14, false);
-      grandstand(0.50, 1, 4, 16, false);
-      grandstand(0.67, -1, 4, 14, false);
-      grandstand(0.84, 1, 4, 14, false);
+      grandstand(0.03, -1, 7, 26, true);
+      grandstand(0.10, 1, 5, 18, false);
+      grandstand(0.17, -1, 5, 18, true);
+      grandstand(0.27, 1, 4, 16, false);
+      grandstand(0.36, -1, 5, 18, false);
+      grandstand(0.47, 1, 5, 20, true);
+      grandstand(0.58, -1, 4, 16, false);
+      grandstand(0.69, 1, 5, 18, false);
+      grandstand(0.80, -1, 4, 16, true);
+      grandstand(0.90, 1, 5, 18, false);
       if (mainCrowd) {
         anim.push((dt, tt) => {
           for (let i = 0; i < mainCrowd.count; i++) {
@@ -919,6 +956,138 @@
           mainCrowd.inst.instanceMatrix.needsUpdate = true;
         });
       }
+
+      // concrete barrier walls hugging both edges for the whole lap
+      (function () {
+        const wallG = new THREE.BoxGeometry(0.42, 0.72, 2.62);
+        const wallM = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, flatShading: true, roughness: 1 });
+        const wstep = 2.42, wn = Math.ceil(TRACK_LEN / wstep);
+        [-1, 1].forEach(side => {
+          const walls = new THREE.InstancedMesh(wallG, wallM, wn);
+          for (let i = 0; i < wn; i++) {
+            const f = frameAt(i / wn);
+            dummy.position.set(f.p.x + f.nx * side * (TRACK_W / 2 + 1.15), f.p.y + 0.38, f.p.z + f.nz * side * (TRACK_W / 2 + 1.15));
+            dummy.rotation.set(0, f.yaw, 0); dummy.updateMatrix();
+            walls.setMatrixAt(i, dummy.matrix);
+            walls.setColorAt(i, new THREE.Color(i % 6 === 0 ? 0xD9453C : 0xE6EAF2));
+          }
+          root.add(walls);
+        });
+      })();
+
+      // trackside cheering crowd: packed rows right behind the barriers, hopping with waving arms
+      (function () {
+        const step = 2.7, rows = Math.floor(TRACK_LEN / step);
+        const cnt = rows * 2;
+        const bodyG = new THREE.CylinderGeometry(0.21, 0.26, 0.72, 6);
+        const headG = new THREE.IcosahedronGeometry(0.16, 0);
+        const matW = () => new THREE.MeshStandardMaterial({ color: 0xFFFFFF, flatShading: true, roughness: 1 });
+        const bodies = new THREE.InstancedMesh(bodyG, matW(), cnt);
+        const heads = new THREE.InstancedMesh(headG, matW(), cnt);
+        const skin = [0xF2C99B, 0xC98E5E, 0x8C5A34, 0xF7D7B0];
+        const pbase = [];
+        let pi = 0;
+        for (let i = 0; i < rows; i++) {
+          const t = (i / rows + 0.004) % 1;
+          [-1, 1].forEach(side => {
+            const f = frameAt((t + (side === 1 ? 0.002 : 0)) % 1);
+            const jit = Math.sin(i * 12.9898 + side * 78.233) * 0.45;
+            const off = TRACK_W / 2 + 3.6 + (Math.abs(i * 7 + side) % 3) * 0.7 + jit * 0.3;
+            pbase.push([f.p.x + f.nx * side * off, f.p.y, f.p.z + f.nz * side * off, i * 0.7 + side * 1.3]);
+            const col = crowdCols[(i * 5 + (side + 1) * 3) % crowdCols.length];
+            bodies.setColorAt(pi, new THREE.Color(col));
+            heads.setColorAt(pi, new THREE.Color(skin[pi % 4]));
+            pi++;
+          });
+        }
+        bodies.count = heads.count = pi;
+        root.add(bodies); root.add(heads);
+        let flip = false;
+        anim.push((dt, tt) => {
+          flip = !flip; if (flip) return; // update every other frame
+          for (let i = 0; i < pi; i++) {
+            const b = pbase[i];
+            const hop = Math.abs(Math.sin(tt * 3.1 + b[3])) * 0.32;
+            dummy.rotation.set(0, 0, 0);
+            dummy.position.set(b[0], b[1] + 0.42 + hop, b[2]); dummy.updateMatrix();
+            bodies.setMatrixAt(i, dummy.matrix);
+            dummy.position.y = b[1] + 0.94 + hop; dummy.updateMatrix();
+            heads.setMatrixAt(i, dummy.matrix);
+          }
+          bodies.instanceMatrix.needsUpdate = true;
+          heads.instanceMatrix.needsUpdate = true;
+        });
+      })();
+
+      // city skyline: lit towers ringing the circuit
+      (function () {
+        const winTex = circleTexture(ctx => {
+          ctx.fillStyle = '#0A0E22'; ctx.fillRect(0, 0, 256, 256);
+          const rr = mulberryWin(99);
+          for (let y = 10; y < 250; y += 14) for (let x = 8; x < 250; x += 12) {
+            if (rr() < 0.5) { ctx.fillStyle = rr() < 0.8 ? '#FFE9A8' : '#9BD8FF'; ctx.fillRect(x, y, 6, 8); }
+          }
+        });
+        function mulberryWin(s) { return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+        const bldM = new THREE.MeshStandardMaterial({ color: 0x141B3A, flatShading: true, roughness: 1, emissive: 0xFFFFFF, emissiveMap: winTex, emissiveIntensity: 0.5 });
+        const bldM2 = new THREE.MeshStandardMaterial({ color: 0x1B2450, flatShading: true, roughness: 1, emissive: 0xFFFFFF, emissiveMap: winTex, emissiveIntensity: 0.35 });
+        const rw = mulberryWin(4242);
+        for (let i = 0; i < 46; i++) {
+          const a = i / 46 * Math.PI * 2 + rw() * 0.1;
+          const rad = 148 + rw() * 60;
+          const bx = Math.cos(a) * rad, bz = Math.sin(a) * rad;
+          if (!farFromTrack(bx, bz, 15)) continue;
+          const w = 8 + rw() * 11, hgt = 16 + rw() * 48, dpt = 8 + rw() * 9;
+          const b = new THREE.Mesh(new THREE.BoxGeometry(w, hgt, dpt), i % 3 ? bldM : bldM2);
+          b.position.set(bx, hgt / 2, bz); b.rotation.y = a + rw() * 0.6;
+          root.add(b);
+        }
+      })();
+
+      // painted F1 grid slots on the start straight
+      (function () {
+        const slotM = new THREE.MeshBasicMaterial({ color: 0xF2F2F0, transparent: true, opacity: 0.85 });
+        for (let s = 0; s < 6; s++) {
+          const f = frameAt((0.982 + s * 0.0045) % 1);
+          const lat = (s % 2 ? 1 : -1) * TRACK_W / 4;
+          const slot = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 4.2), slotM);
+          slot.rotation.x = -Math.PI / 2; slot.rotation.z = -f.yaw;
+          slot.position.set(f.p.x + f.nx * lat, f.p.y + 0.03, f.p.z + f.nz * lat);
+          root.add(slot);
+        }
+      })();
+
+      // chain-link catch fencing above the barriers on the corners
+      (function () {
+        const fenceTex = circleTexture(ctx => {
+          ctx.clearRect(0, 0, 256, 256);
+          ctx.strokeStyle = 'rgba(170,182,214,0.95)'; ctx.lineWidth = 3;
+          for (let d = -256; d < 512; d += 22) {
+            ctx.beginPath(); ctx.moveTo(d, 0); ctx.lineTo(d + 256, 256); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(d + 256, 0); ctx.lineTo(d, 256); ctx.stroke();
+          }
+        });
+        fenceTex.wrapS = fenceTex.wrapT = THREE.RepeatWrapping;
+        const fenceM = new THREE.MeshBasicMaterial({ map: fenceTex, transparent: true, side: THREE.DoubleSide, color: 0x7C86A8, depthWrite: false });
+        const postM = new THREE.MeshStandardMaterial({ color: 0x141A2E, flatShading: true, roughness: 1 });
+        [[0.055, 0.115, -1], [0.24, 0.30, 1], [0.345, 0.40, -1], [0.50, 0.545, 1],
+         [0.62, 0.665, -1], [0.735, 0.80, 1], [0.845, 0.90, -1], [0.945, 0.99, 1]].forEach(rg => {
+          const segLen = (rg[1] - rg[0]) * TRACK_LEN;
+          const n = Math.ceil(segLen / 4.8);
+          for (let i = 0; i <= n; i++) {
+            const f = frameAt(rg[0] + (rg[1] - rg[0]) * i / n);
+            const bx = f.p.x + f.nx * rg[2] * (TRACK_W / 2 + 1.15), bz = f.p.z + f.nz * rg[2] * (TRACK_W / 2 + 1.15);
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.3, 6), postM);
+            post.position.set(bx, f.p.y + 1.55, bz); root.add(post);
+            if (i < n) {
+              const panel = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 1.5), fenceM);
+              panel.position.set(bx, f.p.y + 1.62, bz);
+              panel.rotation.y = f.yaw + Math.PI / 2;
+              root.add(panel);
+            }
+          }
+        });
+      })();
 
       // LED ad boards along the start straight
       function ledBoard(t, side, text, bg) {
