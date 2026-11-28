@@ -269,7 +269,8 @@
     window.FCG_TRACKS.forEach(t => {
       const d = document.createElement('div');
       d.className = 'mapbtn' + (track === t.id ? ' sel' : '');
-      d.innerHTML = '<div class="mn"></div><div class="mb"></div>';
+      d.innerHTML = '<img alt="" loading="lazy"><div class="mn"></div><div class="mb"></div>';
+      d.querySelector('img').src = (window.FCG_THUMBS && window.FCG_THUMBS[t.id]) || '';
       d.querySelector('.mn').textContent = t.name;
       d.querySelector('.mb').textContent = t.blurb;
       if (net.isHost || SOLO) {
@@ -766,6 +767,18 @@
         const p0 = world.curve.getPointAt(0.995), p1 = world.curve.getPointAt(0.055);
         camera.position.set(p0.x + 4, p0.y + 6.5, p0.z + 12);
         camera.lookAt(p1.x, p1.y + 1, p1.z);
+        window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
+      }
+      if (TEST.shot === 'thumb') {
+        // side-view track photo for the lobby map picker
+        rebuildWorld(Q.get('track') || 'canyon');
+        ['garage', 'home', 'lobby'].forEach(s => { const el = $(s); if (el) el.classList.remove('on'); });
+        const pts = world.curve.getPoints(240);
+        const box = new THREE.Box3().setFromPoints(pts);
+        const ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+        const r = Math.max(sz.x, sz.z) * 0.72 + sz.y * 1.4 + 8;
+        camera.position.set(ctr.x + r * 0.85, ctr.y + r * 0.62, ctr.z + r * 0.85);
+        camera.lookAt(ctr.x, ctr.y, ctr.z);
         window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
       }
       if (TEST.shot === 'falls') {
