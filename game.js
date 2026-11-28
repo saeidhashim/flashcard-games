@@ -25,8 +25,20 @@
       this.mcq = null; // { q, cooldownUntil, answered }
       this.smoke = new FCG_car.Smoke(o.scene, 60);
       this.keys = {};
+      this.touch = { steer: 0, up: false, down: false, hb: false };
+      this._wireTouch();
       this.posTick = 0;
       this.elapsed = 0;
+      this.streak = 0;            // consecutive first-try correct answers
+      this.asked = 0;             // questions answered this race
+      this.firstTry = 0;          // of those, correct on the first attempt
+      this._lastRank = 0;
+      this._lastCdShown = '';
+      this._fx = new URLSearchParams(location.search).get('fx') || '';
+      this._fxFired = false;
+      this._fov = 55;
+      this._fxcanvas = this._el('speedfx');
+      this._fxctx = this._fxcanvas ? this._fxcanvas.getContext('2d') : null;
 
       o.players.forEach((p, i) => {
         const car = FCG_car.makeCar(p.car);
@@ -56,6 +68,7 @@
         this.players.push(pl);
       });
       this.me = this.players.find(p => p.id === this.localId);
+      window.__race = this; // test hook
 
       // lap segment pills sized to this race
       const segs = this._el('lapsegs');
@@ -130,7 +143,15 @@
         this.mcq.state = 'done';
         this.mcq.okDelay = 0.65;
         el.classList.add('ok');
+        this.asked++;
+        if (!this.mcq.tried) { this.firstTry++; this.streak++; }
+        else this.streak = 0;
+        if (window.FCG_sound) FCG_sound.correct(this.streak);
+        if (this.streak >= 2) this._banner('STREAK x' + this.streak + '!', 'small');
       } else {
+        this.mcq.tried = true;
+        this.streak = 0;
+        if (window.FCG_sound) FCG_sound.wrong();
         this.mcq.state = 'cooldown';
         this.mcq.coolLeft = 5;
         el.classList.add('no');
@@ -156,6 +177,22 @@
     _showCountdown(txt) {
       const c = this._el('countdown');
       c.textContent = txt; c.style.display = 'block';
+    }
+    _banner(txt, size) {
+      let b = this._el('fxbanner');
+      if (!b) return;
+      b.textContent = txt;
+      b.className = 'fxb ' + (size || 'small');
+      b.style.display = 'block';
+      // restart the pop animation
+      b.style.animation = 'none';
+      void b.offsetWidth;
+      b.style.animation = '';
+      clearTimeout(this._bannerT);
+      if (!this.test.shot) this._bannerT = setTimeout(() => { b.style.display = 'none'; }, size === 'big' ? 1900 : 1300);
+    }
+    localStats() {
+      return { asked: this.asked, firstTry: this.firstTry, finished: this.me ? this.me.finished : false };
     }
 
     // ---------- net ----------
@@ -193,9 +230,12 @@
         if (this.cdLeft <= 0.8) {
           this.phase = 'running';
           this._showCountdown('GO!');
+          if (window.FCG_sound) FCG_sound.countGo();
           setTimeout(() => { this._el('countdown').style.display = 'none'; }, 700);
         } else {
-          this._showCountdown(String(Math.max(1, n)));
+          const nn = String(Math.max(1, n));
+          this._showCountdown(nn);
+          if (nn !== this._lastCdShown) { this._lastCdShown = nn; if (window.FCG_sound) FCG_sound.countTick(); }
         }
       }
 
@@ -235,8 +275,11 @@
           if (m.okDelay <= 0) {
             this._hideMcq();
             this.frozen = false;
-            this.me.speed = 10;
+            this.me.boost = 1.4 + 0.4 * Math.min(this.streak, 3);
+            this.me.speed = 12;
             this._flashGo();
+            this._banner(this.streak >= 3 ? 'MEGA BOOST!' : 'BOOST!', 'small');
+            if (window.FCG_sound) FCG_sound.boost();
           }
         }
         if (m.state === 'cooldown') {
@@ -270,8 +313,11 @@
             // rolling over the line at the start: lap 1 begins, no question
           } else if (m.lap >= this.laps) {
             m.finished = true; m.finishTime = this.raceTime;
+            if (window.FCG_sound) FCG_sound.fanfare();
             if (this.hooks.onFinish) this.hooks.onFinish(m.finishTime);
           } else {
+            if (m.lap === this.laps - 1) { this._banner('FINAL LAP!', 'big'); if (window.FCG_sound) FCG_sound.lap(); }
+            else if (window.FCG_sound) FCG_sound.lap();
             this._openMcq();
           }
         }
@@ -287,22 +333,113 @@
         if (this.hooks.onTick) this.hooks.onTick();
       }
 
-      // chase camera
+      // chase camera: speed FOV kick, turn roll, off-road shake
       if (this.me) {
         const m = this.me;
         const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
         const camT = new THREE.Vector3(m.pos.x - fx * 9.5, m.pos.y + 4.6, m.pos.z - fz * 9.5);
         this.camera.position.lerp(camT, 1 - Math.exp(-6 * dt));
         this.camera.lookAt(m.pos.x + fx * 9, m.pos.y + 1.2, m.pos.z + fz * 9);
+        const sr = Math.max(0, Math.min(1.4, m.speed / MAXF));
+        const boostK = m.boost > 0 ? 1 : 0;
+        const wantFov = 55 + 10 * Math.min(1, sr) + 7 * boostK;
+        if (Math.abs(wantFov - this._fov) > 0.05) {
+          this._fov += (wantFov - this._fov) * Math.min(1, 5 * dt);
+          this.camera.fov = this._fov;
+          this.camera.updateProjectionMatrix();
+        }
+        const vl = Math.hypot(m.vx, m.vz);
+        const slipNow = vl > 3 ? Math.abs((m.vx * fz - m.vz * fx) / vl) : 0;
+        this._camRoll = (this._camRoll || 0) + ((-slipNow * 0.05 * Math.sign((m.vx * fz - m.vz * fx) || 1)) - (this._camRoll || 0)) * Math.min(1, 6 * dt);
+        this.camera.rotateZ(this._camRoll);
+        if (this._offRoad && m.speed > 6) {
+          this.camera.position.x += (Math.random() - 0.5) * 0.09;
+          this.camera.position.y += (Math.random() - 0.5) * 0.07;
+        }
+        // engine + screech follow the local car
+        if (window.FCG_sound) {
+          const driftAmt = Math.max(0, (slipNow - 0.2) * 2.4) * Math.min(1, vl / 14);
+          FCG_sound.engineTick(sr, (this.keys['w'] || this.keys['arrowup']) && !this.frozen && this.phase === 'running' ? 1 : 0, this.phase === 'running' ? driftAmt : 0);
+        }
       }
+
+      // speed lines: white streaks rushing in from the edges at high speed
+      if (this._fxctx && this.me) {
+        const cv = this._fxcanvas, cx = this._fxctx;
+        if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+        cx.clearRect(0, 0, cv.width, cv.height);
+        const m = this.me;
+        const sr = Math.max(0, Math.min(1.35, m.speed / MAXF));
+        const k = Math.max(0, (sr - 0.62) / 0.5) + (m.boost > 0 ? 0.35 : 0);
+        if (k > 0.02) {
+          const w = cv.width, h = cv.height, cxx = w / 2, cyy = h / 2;
+          cx.strokeStyle = 'rgba(255,255,255,' + Math.min(0.5, 0.34 * k).toFixed(3) + ')';
+          cx.lineWidth = 2.5;
+          cx.lineCap = 'round';
+          const n = Math.floor(14 * k);
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 + (this.elapsed * 0.7);
+            const r0 = Math.max(w, h) * (0.52 + ((i * 37) % 10) / 40);
+            const r1 = r0 - (30 + 90 * k) * (0.6 + ((i * 53) % 10) / 22);
+            cx.beginPath();
+            cx.moveTo(cxx + Math.cos(a) * r0, cyy + Math.sin(a) * r0);
+            cx.lineTo(cxx + Math.cos(a) * r1, cyy + Math.sin(a) * r1);
+            cx.stroke();
+          }
+        }
+      }
+
+      // test fx hooks for screenshot verification
+      if (this._fx && !this._fxFired && this.phase === 'running' && this.elapsed > 8.2) {
+        this._fxFired = true;
+        if (this._fx === 'boost') { this.me.boost = 6; this._banner('BOOST!', 'small'); if (window.FCG_sound) FCG_sound.boost(); }
+        if (this._fx === 'finallap') this._banner('FINAL LAP!', 'big');
+        if (this._fx === 'streak') this._banner('STREAK x3!', 'small');
+      }
+    }
+
+    _wireTouch() {
+      const joy = document.getElementById('joy'), knob = document.getElementById('knob');
+      const t = this.touch;
+      if (joy && knob) {
+        let pid = null;
+        const setKnob = dx => {
+          knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), -50%)';
+          t.steer = Math.max(-1, Math.min(1, dx / 44));
+        };
+        joy.addEventListener('pointerdown', e => {
+          pid = e.pointerId; joy.setPointerCapture(pid);
+          const r = joy.getBoundingClientRect();
+          setKnob(Math.max(-44, Math.min(44, e.clientX - (r.left + r.width / 2))));
+          e.preventDefault();
+        });
+        joy.addEventListener('pointermove', e => {
+          if (e.pointerId !== pid) return;
+          const r = joy.getBoundingClientRect();
+          setKnob(Math.max(-44, Math.min(44, e.clientX - (r.left + r.width / 2))));
+          e.preventDefault();
+        });
+        const end = e => { if (e.pointerId === pid) { pid = null; t.steer = 0; knob.style.transform = 'translate(-50%,-50%)'; } };
+        joy.addEventListener('pointerup', end);
+        joy.addEventListener('pointercancel', end);
+      }
+      const pedal = (id, flag) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('pointerdown', e => { t[flag] = true; try { el.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, () => { t[flag] = false; }));
+      };
+      pedal('btnGas', 'up'); pedal('btnBrake', 'down'); pedal('btnDrift', 'hb');
     }
 
     _updateLocal(p, dt, running) {
       if (!running || this.frozen || p.finished) { p.speed *= (1 - 2 * dt); return; }
-      const k = this.keys;
-      const up = k['w'] || k['arrowup'], down = k['s'] || k['arrowdown'] || k[' '];
+      const k = this.keys, t = this.touch || { steer: 0 };
+      const up = k['w'] || k['arrowup'] || t.up, down = k['s'] || k['arrowdown'] || t.down, hb = !!k[' '] || t.hb;
       const left = k['a'] || k['arrowleft'], right = k['d'] || k['arrowright'];
-      this._drive(p, dt, up, down, (left ? -1 : 0) + (right ? 1 : 0));
+      let steer = (left ? -1 : 0) + (right ? 1 : 0);
+      if (t.steer) steer = t.steer;
+      this._drive(p, dt, up, down, steer, hb);
     }
 
     _updateAi(p, dt, running) {
@@ -356,18 +493,24 @@
       p.vx *= (1 - 2 * dt); p.vz *= (1 - 2 * dt);
     }
 
-    _drive(p, dt, up, down, steer) {
-      if (up) p.speed += ACC * dt * Math.max(0, 1 - p.speed / MAXF);
+    _drive(p, dt, up, down, steer, hb) {
+      if (p.boost == null) p.boost = 0;
+      if (p.boost > 0) p.boost -= dt;
+      const boosting = p.boost > 0;
+      const maxF = boosting ? MAXF * 1.32 : MAXF;
+      const acc = boosting ? ACC * 1.8 : ACC * (1.35 - 0.35 * Math.min(1, p.speed / MAXF));
+      if (up || boosting) p.speed += acc * dt * Math.max(0, 1 - p.speed / maxF);
       else if (down) {
         if (p.speed > 0.5) p.speed -= BRK * dt;
         else p.speed = Math.max(-8, p.speed - 10 * dt);
       } else p.speed -= p.speed * 0.55 * dt;
+      if (hb && p.speed > 0.5) p.speed = Math.max(0, p.speed - 16 * dt);
 
       const sf = Math.min(1, Math.abs(p.speed) / 8) * (p.speed < 0 ? -1 : 1);
-      p.yaw -= steer * TURN * sf * dt * (1 - 0.3 * Math.min(1, Math.abs(p.speed) / MAXF));
+      p.yaw -= steer * TURN * (hb ? 1.5 : 1) * sf * dt * (1 - 0.3 * Math.min(1, Math.abs(p.speed) / maxF));
 
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-      const blend = Math.min(1, GRIP * dt);
+      const blend = Math.min(1, (hb ? 1.5 : GRIP) * dt);
       p.vx += (fx * p.speed - p.vx) * blend;
       p.vz += (fz * p.speed - p.vz) * blend;
       p.pos.x += p.vx * dt; p.pos.z += p.vz * dt;
@@ -376,7 +519,15 @@
       const tr = this.world.tracker.track(p.pos, p.t);
       const hw = this.world.TRACK_W / 2;
       p.pos.y += (tr.y - p.pos.y) * Math.min(1, 14 * dt);
-      if (Math.abs(tr.lateral) > hw + 0.7) {
+      const offRoad = Math.abs(tr.lateral) > hw + 0.7;
+      if (p === this.me) this._offRoad = offRoad;
+      if (offRoad && p.speed > 4 && Math.random() < 0.55) {
+        this.smoke.emit(p.pos.x - fx * 1.6, p.pos.y + 0.3, p.pos.z - fz * 1.6, 0xE4CFA3, 0.9);
+      }
+      if (boosting && Math.random() < 0.45) {
+        this.smoke.emit(p.pos.x - fx * 2.1, p.pos.y + 0.4, p.pos.z - fz * 2.1, p.carCfg.smoke || 0xffffff, 0.65);
+      }
+      if (offRoad) {
         if (p.speed > GRASS_MAX) p.speed = Math.max(GRASS_MAX, p.speed - 60 * dt);
         else p.speed = Math.min(p.speed, GRASS_MAX);
         if (Math.abs(tr.lateral) > hw + 3.6) {
@@ -436,6 +587,11 @@
       const suf = ['', 'ST', 'ND', 'RD'][rank] || 'TH';
       this._el('posbig').textContent = rank + suf;
       this._el('possub').textContent = 'OF ' + this.players.length;
+      if (this.phase === 'running' && !this.frozen && this._lastRank && rank !== this._lastRank) {
+        this._banner((rank < this._lastRank ? 'UP TO ' : 'DOWN TO ') + rank + suf + '!', 'small');
+        if (window.FCG_sound && rank < this._lastRank) FCG_sound.overtake();
+      }
+      this._lastRank = rank;
     }
     _buildMinimap() {
       const mm = this._el('mmsvg');
