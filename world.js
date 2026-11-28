@@ -672,6 +672,61 @@
       root.add(g);
     })();
 
+    // ---------- waterfall on the central mountain (canyon) ----------
+    (function () {
+      if ((def.id || '') !== 'canyon') return;
+      const rockM1 = new THREE.MeshStandardMaterial({ color: 0x8F7A9E, flatShading: true, roughness: 1 });
+      const rockM2 = new THREE.MeshStandardMaterial({ color: 0x7B6A94, flatShading: true, roughness: 1 });
+      const g = new THREE.Group();
+
+      // cliff face the falls spill over
+      const cliff = new THREE.Mesh(new THREE.ConeGeometry(16, 30, 7), rockM1);
+      cliff.position.set(0, 13, 3); cliff.rotation.y = 0.4; g.add(cliff);
+      const cliff2 = new THREE.Mesh(new THREE.ConeGeometry(10, 20, 6), rockM2);
+      cliff2.position.set(9, 8, 6); cliff2.rotation.y = 1.3; g.add(cliff2);
+
+      // falling water: streaked scrolling texture on a slightly tilted slab
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256;
+      const cx2 = cv.getContext('2d');
+      cx2.fillStyle = '#8FD2F2'; cx2.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 26; i++) {
+        cx2.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.45)';
+        const w = 2 + Math.random() * 5, x = Math.random() * 128, y = Math.random() * 256, h = 30 + Math.random() * 80;
+        cx2.fillRect(x, y, w, h);
+      }
+      const waterTex = new THREE.CanvasTexture(cv);
+      waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
+      const falls = new THREE.Mesh(new THREE.BoxGeometry(6.5, 22, 0.7),
+        new THREE.MeshStandardMaterial({ map: waterTex, color: 0xBFE8FF, flatShading: true, transparent: true, opacity: 0.92, roughness: 0.15 }));
+      falls.position.set(0, 10.2, -6.4); falls.rotation.x = 0.22; g.add(falls);
+      anim.push((dt) => { waterTex.offset.y -= dt * 1.4; });
+
+      // plunge pool + foam ring + mist puffs
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(11, 24),
+        new THREE.MeshStandardMaterial({ color: 0x6FC3E8, flatShading: true, roughness: 0.25 }));
+      pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.06, -10); g.add(pool);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(10.2, 11.6, 24),
+        new THREE.MeshStandardMaterial({ color: 0xEAF7FF, flatShading: true, roughness: 0.6 }));
+      rim.rotation.x = -Math.PI / 2; rim.position.set(0, 0.08, -10); g.add(rim);
+      const foamM = new THREE.MeshStandardMaterial({ color: 0xF4FBFF, flatShading: true, transparent: true, opacity: 0.9, roughness: 0.7 });
+      const puffs = [];
+      for (let i = 0; i < 6; i++) {
+        const p = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1 + Math.random() * 0.8, 0), foamM);
+        p.position.set((Math.random() - 0.5) * 7, 0.7 + Math.random() * 1.2, -7.5 + (Math.random() - 0.5) * 4);
+        g.add(p); puffs.push(p);
+      }
+      anim.push((dt, t) => {
+        puffs.forEach((p, i) => {
+          p.position.y = 0.9 + Math.sin(t * 2.2 + i * 1.7) * 0.35;
+          p.rotation.y += dt * 0.6;
+        });
+      });
+
+      // place against the central mountain, facing the start straight
+      g.position.set(9, 0, -38); // falls face -z toward the start line
+      root.add(g);
+    })();
+
     // ---------- progress tracker ----------
     const SAMPLES = 1024;
     const tpts = [];
