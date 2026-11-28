@@ -65,6 +65,7 @@
     if (!race) return;
     const step = (cond, max) => { let g = 0; while (!cond() && g++ < (max || 10800)) race.update(1 / 60); };
     if (TEST.shot === 'race') step(() => race.elapsed > 9);
+    else if (TEST.shot === 'race2') step(() => race.elapsed > (parseFloat(Q.get('t') || '22')));
     else if (TEST.shot === 'mcq') { step(() => !!race.mcq); step(() => false, 30); }
     else if (TEST.shot === 'cooldown') {
       step(() => !!race.mcq);
@@ -452,6 +453,7 @@
       });
     }
     world = FCG_buildWorld(scene, trackId);
+    document.body.classList.toggle('night', world.id === 'night');
   }
 
   function beginRace(msg) {
@@ -729,6 +731,23 @@
           if (Q.get('cam') === 'front') { camera.position.set(0.6, 2.3, 6.8); camera.lookAt(-2.2, 0.9, 0); }
           refreshHero(); window.__hero = heroCar; window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
         });
+      }
+      if (TEST.shot === 'parkview') {
+        rebuildWorld('park');
+        ['garage', 'home', 'lobby'].forEach(s => { const el = $(s); if (el) el.classList.remove('on'); });
+        const pp = world.curve.getPointAt(0.36), pt = world.curve.getTangentAt(0.36);
+        const pnx = -pt.z, pnz = pt.x;
+        camera.position.set(pp.x + pnx * 46, pp.y + 10, pp.z + pnz * 46);
+        camera.lookAt(pp.x, pp.y + 1, pp.z);
+        window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
+      }
+      if (TEST.shot === 'nightstad') {
+        rebuildWorld('night');
+        ['garage', 'home', 'lobby'].forEach(s => { const el = $(s); if (el) el.classList.remove('on'); });
+        const p0 = world.curve.getPointAt(0.995), p1 = world.curve.getPointAt(0.055);
+        camera.position.set(p0.x + 4, p0.y + 6.5, p0.z + 12);
+        camera.lookAt(p1.x, p1.y + 1, p1.z);
+        window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
       }
       if (TEST.shot === 'falls') {
         camera.position.set(-10, 8, -78); camera.lookAt(9, 9, -34);
