@@ -15,6 +15,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
+    if (Q.get('model') && FCG_car.MODELS[Q.get('model')]) cfg.model = Q.get('model');
   } catch (e) {}
 
   // ---------- three.js boot ----------
@@ -46,10 +47,11 @@
     const now = performance.now();
     const dt = Math.min(0.05, (now - clock.last) / 1000);
     clock.last = now; clock.t += dt;
-    if (race) {
+    if (race && screen !== 'results') {
       race.update(dt);
     } else {
-      world.tick(dt, clock.t);
+      if (world && (!world.group || world.group.visible)) world.tick(dt, clock.t);
+      if (screen === 'results') tickRacePodium(dt, clock.t);
       if (heroCar && (screen === 'garage' || screen === 'lobby')) heroCar.rotation.y += dt * 0.4;
     }
     renderer.render(scene, camera);
@@ -69,7 +71,18 @@
       }
       step(() => race.mcq && race.mcq.state === 'cooldown' && race.mcq.coolLeft < 3.4);
     }
-    else if (TEST.shot === 'results') step(() => !!race._resultsShown, 40000);
+    else if (TEST.shot === 'results') {
+      step(() => !!race._resultsShown, 40000);
+      if (race && race._resultsShown) {
+        showResults(race.standings().map(p => ({ id: p.id, name: p.name, time: p.finishTime, car: p.carCfg })));
+        // podium car builds are async (hood-decal image decode): pin a later frame
+        setTimeout(finishShot, 1200);
+        return;
+      }
+    }
+    finishShot();
+  }
+  function finishShot() {
     renderer.render(scene, camera);
     const gl = renderer.getContext();
     const px = new Uint8Array(4);
@@ -102,8 +115,11 @@
   }
 
   function refreshHero() {
+    // keep the turntable spinning: carry the rotation across rebuilds
+    const ry = heroCar ? heroCar.rotation.y : 0;
     if (heroCar) podiumG.remove(heroCar);
     heroCar = FCG_car.makeCar(carCfgForMesh());
+    heroCar.rotation.y = ry;
     heroCar.position.y = 0.5;
     podiumG.add(heroCar);
   }
@@ -231,6 +247,31 @@
   const net = new FCG_Net();
   let players = [];   // [{id,name,car(net cfg)}] self first (host order = grid order)
   let laps = 3;
+  let track = 'canyon';
+
+  function renderMapPick() {
+    const el = $('mapRow');
+    if (!el || !window.FCG_TRACKS) return;
+    el.innerHTML = '';
+    window.FCG_TRACKS.forEach(t => {
+      const d = document.createElement('div');
+      d.className = 'mapbtn' + (track === t.id ? ' sel' : '');
+      d.innerHTML = '<div class="mn"></div><div class="mb"></div>';
+      d.querySelector('.mn').textContent = t.name;
+      d.querySelector('.mb').textContent = t.blurb;
+      if (net.isHost || SOLO) {
+        d.onclick = () => {
+          track = t.id;
+          renderMapPick();
+          if (net.isHost && !SOLO) net.broadcast({ t: 'track', track: track });
+        };
+      }
+      el.appendChild(d);
+    });
+    const cur = window.FCG_TRACKS.find(t => t.id === track);
+    const gm = $('guestMap');
+    if (gm) gm.textContent = cur ? 'MAP: ' + cur.name : '';
+  }
   let resultsTimer = null;
 
   const myId = () => SOLO ? 'solo-me' : net.id;
@@ -243,7 +284,7 @@
     const hello = { t: 'hello', name: myName(), car: carCfgForNet() };
     if (net.isHost) {
       players[0] = { id: net.id, name: myName(), car: carCfgForNet() };
-      net.broadcast({ t: 'roster', players: players, laps: laps });
+      net.broadcast({ t: 'roster', players: players, laps: laps, track: track });
       enterLobby();
     } else {
       net.send(hello);
@@ -254,6 +295,7 @@
   function enterLobby() {
     $('lobbyCode').textContent = SOLO ? 'solo' : net.code;
     renderRoster();
+    renderMapPick();
     if (net.isHost && !SOLO) {
       $('hostCtl').style.display = 'block';
       $('guestWait').style.display = 'none';
@@ -305,7 +347,7 @@
     $('btnStart').onclick = () => {
       if (SOLO) { beginRace(soloStartMsg()); return; }
       const msg = {
-        t: 'start', laps: laps, qseed: (Math.random() * 1e9) >>> 0,
+        t: 'start', laps: laps, qseed: (Math.random() * 1e9) >>> 0, track: track,
         players: players.map(p => ({ id: p.id, name: p.name, car: p.car }))
       };
       net.broadcast(msg);
@@ -336,13 +378,13 @@
     const existing = players.find(p => p.id === fromId);
     if (existing) { existing.name = d.name; existing.car = d.car; }
     else players.push({ id: fromId, name: d.name || 'RACER', car: d.car });
-    net.broadcast({ t: 'roster', players: players, laps: laps });
+    net.broadcast({ t: 'roster', players: players, laps: laps, track: track });
     if (screen === 'lobby') renderRoster();
   });
   net.on('leave', (d, fromId) => {
     if (!net.isHost) return;
     players = players.filter(p => p.id !== fromId);
-    net.broadcast({ t: 'roster', players: players, laps: laps });
+    net.broadcast({ t: 'roster', players: players, laps: laps, track: track });
     if (race) {
       const p = race.players.find(x => x.id === fromId);
       if (p) { race.scene.remove(p.group); race.players = race.players.filter(x => x.id !== fromId); }
@@ -366,9 +408,11 @@
     if (net.isHost) return;
     players = d.players;
     if (typeof d.laps === 'number') setLaps(d.laps);
-    if (screen === 'lobby') renderRoster();
+    if (d.track) track = d.track;
+    if (screen === 'lobby') { renderRoster(); renderMapPick(); }
   });
   net.on('laps', d => { if (!net.isHost) setLaps(d.n); });
+  net.on('track', d => { if (!net.isHost) { track = d.track; renderMapPick(); } });
   net.on('start', d => { if (!net.isHost) beginRace(d); });
   net.on('states', d => {
     if (net.isHost || !race) return;
@@ -390,6 +434,7 @@
     return {
       laps: parseInt(Q.get('laps') || laps, 10),
       qseed: (Math.random() * 1e9) >>> 0,
+      track: Q.get('track') || track,
       players: [
         { id: 'solo-me', name: myName(), car: carCfgForNet() },
         { id: 'bot1', name: 'MIA', car: { model: 'comet', body: 0xFF9DB8, tire: 0xE8E8E8, smoke: 0xFFFFFF, number: 23, stripe: 0xffffff } },
@@ -398,10 +443,23 @@
     };
   }
 
+  function rebuildWorld(trackId) {
+    if (world && world.id === trackId) return;
+    if (world && world.group) {
+      scene.remove(world.group);
+      world.group.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+      });
+    }
+    world = FCG_buildWorld(scene, trackId);
+  }
+
   function beginRace(msg) {
     if (!FCG_car.modelsReady()) { FCG_car.loadModels(() => beginRace(msg)); return; }
     teardownRace();
     podiumG.visible = false;
+    rebuildWorld(msg.track || 'canyon');
     const set = window.FCG_SETS[0];
     const order = window.FCG_setOrder(set, msg.qseed);
     const built = [];
@@ -491,6 +549,81 @@
     return m + ':' + s.toFixed(1).padStart(4, '0');
   }
 
+  // ---------- podium end scene ----------
+  let podRace = null, podConfetti = null;
+
+  function buildRacePodium(standings, done) {
+    podRace = new THREE.Group();
+    // own lighting: the world's lights are hidden on the results screen
+    podRace.add(new THREE.HemisphereLight(0xffffff, 0x6a5aa8, 1.15));
+    podRace.add(new THREE.AmbientLight(0xffffff, 0.35));
+    const psun = new THREE.DirectionalLight(0xfff2d8, 1.0);
+    psun.position.set(5, 10, 7);
+    podRace.add(psun);
+    const top = standings.slice(0, 3);
+    // classic podium: winner center tallest, 2nd to the viewer's left, 3rd right
+    const steps = [
+      { x: 0, h: 2.0, medal: '1' },
+      { x: -3.4, h: 1.3, medal: '2' },
+      { x: 3.4, h: 0.9, medal: '3' }
+    ];
+    const stepCols = [0xFFE9A8, 0xF0F2F6, 0xFFE3D3];
+    function medalTex(txt) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      const ctx = cv.getContext('2d');
+      ctx.font = '90px "Archivo Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#14171A'; ctx.fillText(txt, 64, 70);
+      return new THREE.CanvasTexture(cv);
+    }
+    steps.forEach((s, i) => {
+      if (i >= top.length) return;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(3.1, s.h, 3.4),
+        new THREE.MeshStandardMaterial({ color: stepCols[i], flatShading: true }));
+      box.position.set(s.x, s.h / 2, 0); podRace.add(box);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2),
+        new THREE.MeshBasicMaterial({ map: medalTex(s.medal), transparent: true }));
+      face.position.set(s.x, s.h / 2, 1.72); podRace.add(face);
+    });
+    scene.add(podRace);
+    // the actual customized cars park on their steps
+    let pending = top.length;
+    if (!pending) { done(); return; }
+    top.forEach((p, i) => {
+      const s = steps[i];
+      netCfgToMesh(p.car || {}, meshCfg => {
+        const car = FCG_car.makeCar(meshCfg);
+        car.position.set(s.x, s.h + 0.5, 0);
+        car.rotation.y = (i - 1) * -0.28 + Math.PI * 0.06;
+        podRace.add(car);
+        const tag = FCG_car.nameSprite(p.name, '#fff');
+        tag.position.set(s.x, s.h + 2.6, 0);
+        podRace.add(tag);
+        if (--pending === 0) done();
+      });
+    });
+    // confetti rain
+    const cols = [0xFF5A6E, 0xFFE08A, 0x5EE6AC, 0x9BD8FF, 0xFF9DB8, 0xffffff];
+    const cg = new THREE.PlaneGeometry(0.34, 0.34);
+    podConfetti = [];
+    for (let i = 0; i < 240; i++) {
+      const m = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: cols[i % 6], side: THREE.DoubleSide }));
+      m.position.set((Math.random() - 0.5) * 26, Math.random() * 14 + 1, (Math.random() - 0.5) * 14);
+      m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      podRace.add(m);
+      podConfetti.push({ m: m, vy: 1.6 + Math.random() * 1.8, ph: Math.random() * 6 });
+    }
+  }
+
+  function tickRacePodium(dt, t) {
+    if (!podConfetti) return;
+    podConfetti.forEach(c => {
+      c.m.rotation.x += dt * (1.2 + c.ph * 0.2); c.m.rotation.y += dt * 1.7;
+      c.m.position.y -= c.vy * dt;
+      c.m.position.x += Math.sin(t * 2 + c.ph) * dt * 0.8;
+      if (c.m.position.y < 0.1) c.m.position.y = 12 + Math.random() * 3;
+    });
+  }
+
   function showResults(standings) {
     const rows = $('resRows');
     rows.innerHTML = '';
@@ -504,8 +637,17 @@
       row.querySelector('.nm').textContent = p.name + (p.id === myId() ? ' (YOU)' : '');
       rows.appendChild(row);
     });
+    const winner = standings[0];
+    $('resTitle').textContent = winner ? (winner.id === myId() ? 'YOU WIN!' : winner.name + ' WINS!') : 'RACE OVER';
     if (net.isHost || SOLO) { $('btnAgain').style.display = 'block'; $('resWait').style.display = 'none'; }
     else { $('btnAgain').style.display = 'none'; $('resWait').style.display = 'block'; }
+    // swap the world for the podium scene (park the race cars out of sight)
+    if (race) race.players.forEach(p => { p.group.visible = false; });
+    if (world && world.group) world.group.visible = false;
+    scene.background = new THREE.Color(0x7B5FC9);
+    buildRacePodium(standings, () => {});
+    camera.position.set(0, 6.4, 12.5);
+    camera.lookAt(0, 0.6, 0);
     show('results');
   }
 
@@ -518,6 +660,16 @@
   function teardownRace() {
     if (stateTimer) { clearInterval(stateTimer); stateTimer = null; }
     if (race) { race.destroy(); race = null; }
+    if (podRace) {
+      scene.remove(podRace);
+      podRace.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+      });
+      podRace = null; podConfetti = null;
+    }
+    scene.background = null;
+    if (world && world.group) world.group.visible = true;
     if (podiumG) podiumG.visible = true;
   }
 
@@ -566,7 +718,26 @@
     if (SOLO) {
       show('garage');
       $('garageSub').textContent = 'ROOM CODE SOLO · 3 RACERS';
-      if (TEST.shot === 'garage') { refreshHero(); renderer.render(scene, camera); pinShot(); }
+      if (TEST.shot === 'garage') {
+        // test-only: scribble on the drawing pad so the hood decal is visible
+        const dc = $('drawCv').getContext('2d');
+        dc.fillStyle = '#fff'; dc.fillRect(0, 0, 999, 999);
+        dc.strokeStyle = '#FF5A6E'; dc.lineWidth = 10; dc.lineCap = 'round';
+        dc.beginPath(); dc.moveTo(30, 110); dc.bezierCurveTo(90, 20, 170, 190, 270, 80); dc.stroke();
+        dc.fillStyle = '#14171A'; dc.font = '900 64px "Archivo Black", sans-serif';
+        dc.textAlign = 'center'; dc.fillText('SAM', 150, 100);
+        // render the pinned frame only after the GLB models are in
+        FCG_car.loadModels(() => {
+          if (Q.get('cam') === 'top') { camera.position.set(-2.2, 8.5, 4.2); camera.lookAt(-2.2, 0.6, 0); }
+          if (Q.get('cam') === 'front') { camera.position.set(0.6, 2.3, 6.8); camera.lookAt(-2.2, 0.9, 0); }
+          refreshHero(); window.__hero = heroCar; window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
+        });
+      }
+      if (TEST.shot === 'lobby' && SOLO) {
+        // headless capture of the room lobby with the map picker
+        onReady();
+        window.__shotDone = true;
+      }
       if (TEST.auto && TEST.shot !== 'garage') {
         // jump straight into the race for headless captures
         setTimeout(() => beginRace(soloStartMsg()), 50);
