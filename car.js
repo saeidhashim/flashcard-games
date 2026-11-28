@@ -140,5 +140,122 @@
     }
   }
 
-  window.FCG_car = { makeCar: makeCar, nameSprite: nameSprite, Smoke: Smoke };
+  // ---------- open-source model cars (Kenney Car Kit, CC0) ----------
+  const MODELS = {
+    apex:  { file: 'assets/sedan-sports.glb',    label: 'APEX GT' },
+    comet: { file: 'assets/hatchback-sports.glb', label: 'COMET R' },
+    gp:    { file: 'assets/race.glb',            label: 'GP RACER' },
+    ion:   { file: 'assets/race-future.glb',     label: 'ION-X' }
+  };
+  const _templates = {};
+  let _loaded = false;
+  function loadModels(done) {
+    if (_loaded) { done && done(); return; }
+    const keys = Object.keys(MODELS);
+    let left = keys.length;
+    const fin = () => { if (--left === 0) { _loaded = true; done && done(); } };
+    const loader = new THREE.GLTFLoader();
+    keys.forEach(k => {
+      loader.load(MODELS[k].file,
+        gltf => { try { _templates[k] = normalizeModel(gltf.scene); } catch (e) { console.log('CARDBG normalize fail', k, String(e)); } fin(); },
+        undefined,
+        err => { console.log('CARDBG load fail', k, String(err && err.message || err)); fin(); });
+    });
+  }
+  function normalizeModel(root) {
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const s = 4.3 / Math.max(size.x, size.z);
+    root.scale.setScalar(s);
+    box.setFromObject(root);
+    const c = box.getCenter(new THREE.Vector3());
+    root.position.set(-c.x, -box.min.y, -c.z);
+    const wrap = new THREE.Group();
+    wrap.add(root);
+    return wrap;
+  }
+
+  // hue-shift a colormap texture toward the player's color (saturated pixels
+  // take the player's hue; grays, whites, blacks and shading are preserved)
+  const _texCache = {};
+  function hueShiftedTexture(srcTex, hex) {
+    const key = (srcTex.image && srcTex.image.src ? srcTex.image.src : 'cv') + '|' + hex;
+    if (_texCache[key]) return _texCache[key];
+    const img = srcTex.image;
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height);
+    const px = d.data;
+    const tc = new THREE.Color(hex);
+    const thsl = {}; tc.getHSL(thsl);
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      const l = (mx + mn) / 2, sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
+      if (sat < 0.22) continue; // leave grayscale detail alone
+      const c = new THREE.Color().setHSL(thsl.h, Math.min(0.85, thsl.s * 0.75 + sat * 0.25), l);
+      px[i] = c.r * 255; px[i + 1] = c.g * 255; px[i + 2] = c.b * 255;
+    }
+    ctx.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(cv);
+    t.flipY = false; t.encoding = srcTex.encoding;
+    _texCache[key] = t;
+    return t;
+  }
+
+  // cfg: { model, body, tire, smoke, number, draw }
+  function makeModelCar(cfg) {
+    const tpl = _templates[cfg.model] || _templates.apex;
+    if (!tpl) return makeCar(cfg); // fallback to the built wedge until models load
+    const g = tpl.clone(true);
+    const hubTint = new THREE.Color(cfg.tire || 0xffffff).lerp(new THREE.Color(0xffffff), 0.4);
+    const wheels = [], steerWheels = [];
+    g.traverse(o => {
+      if (!o.isMesh) return;
+      o.material = o.material.clone();
+      const n = (o.name || '').toLowerCase();
+      if (n === 'body' || n === 'spoiler') {
+        if (o.material.map && o.material.map.image) {
+          o.material.map = hueShiftedTexture(o.material.map, cfg.body);
+        } else {
+          o.material.color.set(cfg.body);
+        }
+      } else if (n.indexOf('wheel') === 0) {
+        o.material.color.copy(hubTint);
+        o.rotation.order = 'YXZ';
+        wheels.push(o);
+        if (n.indexOf('front') >= 0) steerWheels.push(o);
+      }
+    });
+    // number discs on the sides
+    const nt = numTexture(cfg.number == null ? '07' : cfg.number);
+    [-1, 1].forEach(side => {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshBasicMaterial({ map: nt, transparent: true }));
+      pl.position.set(side * 1.12, 0.62, 0); pl.rotation.y = side * Math.PI / 2;
+      g.add(pl);
+    });
+    // player drawing as side decals
+    if (cfg.draw) {
+      const dt = new THREE.CanvasTexture(cfg.draw);
+      [-1, 1].forEach(side => {
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.55),
+          new THREE.MeshBasicMaterial({ map: dt, transparent: true }));
+        pl.position.set(side * 1.13, 0.55, -0.2); pl.rotation.y = side * Math.PI / 2;
+        if (side < 0) pl.rotation.y += Math.PI;
+        g.add(pl);
+      });
+    }
+    // soft blob shadow
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16),
+      new THREE.MeshBasicMaterial({ color: 0x14171A, transparent: true, opacity: 0.22 }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.045 - 0.5; g.add(sh);
+    g.userData.shadow = sh;
+    g.userData.wheels = wheels;
+    g.userData.steerWheels = steerWheels;
+    return g;
+  }
+
+  window.FCG_car = { makeCar: makeModelCar, makeWedgeCar: makeCar, nameSprite: nameSprite, Smoke: Smoke,
+                     MODELS: MODELS, loadModels: loadModels, modelsReady: function () { return _loaded; } };
 })();
