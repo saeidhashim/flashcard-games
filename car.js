@@ -110,6 +110,109 @@
     }
   }
 
+  // ---------- procedural low-poly motorbike (built from primitives, no external asset) ----------
+  function makeBike(cfg) {
+    const g = new THREE.Group();
+    const bm = new THREE.MeshStandardMaterial({ color: cfg.body, flatShading: true, roughness: 0.25, metalness: 0.15 });
+    const ink = new THREE.MeshStandardMaterial({ color: 0x1a1d24, flatShading: true, roughness: 0.85 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xD9DDE2, flatShading: true, roughness: 0.3, metalness: 0.5 });
+
+    const wheels = [], steerWheels = [];
+    function wheel(z, steer) {
+      const sg = new THREE.Group(); sg.position.set(0, 0.62, z);
+      const sp = new THREE.Group(); sg.add(sp);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.34, 14), ink);
+      tire.rotation.z = Math.PI / 2; sp.add(tire);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.36, 10), chrome);
+      hub.rotation.z = Math.PI / 2; sp.add(hub);
+      g.add(sg); wheels.push(sp);
+      if (steer) steerWheels.push(sg);
+      return sg;
+    }
+    const fw = wheel(1.4, true), bw = wheel(-1.3, false);
+
+    // frame spine + engine
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 2.0), ink);
+    frame.position.set(0, 0.78, 0.05); frame.rotation.x = 0.1; g.add(frame);
+    const engine = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.9), ink);
+    engine.position.set(0, 0.55, -0.15); g.add(engine);
+
+    // tank + seat + tail (body color)
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.8), bm);
+    tank.position.set(0, 0.98, 0.35); tank.rotation.x = 0.12; g.add(tank);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 1.0), ink);
+    seat.position.set(0, 0.95, -0.55); g.add(seat);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.2, 0.6), bm);
+    tail.position.set(0, 1.0, -1.2); tail.rotation.x = -0.22; g.add(tail);
+
+    // front fork (angled, dark) + fender (body color)
+    [-0.16, 0.16].forEach(x => {
+      const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.35, 8), chrome);
+      fork.position.set(x, 1.0, 1.32); fork.rotation.x = 0.42; g.add(fork);
+    });
+    const fender = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.8), bm);
+    fender.position.set(0, 1.32, 1.5); fender.rotation.x = 0.25; g.add(fender);
+
+    // handlebar + headlight + exhaust + rear mudguard
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 8), ink);
+    bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.5, 1.12); g.add(bar);
+    [-0.52, 0.52].forEach(x => {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.22, 8), ink);
+      grip.rotation.z = Math.PI / 2; grip.position.set(x, 1.5, 1.12); g.add(grip);
+    });
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.14), new THREE.MeshBasicMaterial({ color: 0xFFF6D8 }));
+    head.position.set(0, 1.32, 1.38); head.rotation.x = 0.42; g.add(head);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.2, 8), chrome);
+    exhaust.rotation.x = Math.PI / 2 - 0.08; exhaust.position.set(0.34, 0.42, -0.85); g.add(exhaust);
+    const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.06), new THREE.MeshBasicMaterial({ color: 0xFF3B30 }));
+    tailLight.position.set(0, 1.06, -1.52); g.add(tailLight);
+
+    // soft blob shadow
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16),
+      new THREE.MeshBasicMaterial({ color: 0x14171A, transparent: true, opacity: 0.22 }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.045 - 0.5; g.add(sh);
+    g.userData.shadow = sh;
+    g.userData.wheels = wheels;
+    g.userData.steerWheels = steerWheels;
+    return g;
+  }
+
+  // ---------- Kerala-style number plate (white plate, black bold text) ----------
+  function plateMesh(text, wide) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
+    const ctx = cv.getContext('2d');
+    const r = 28;
+    ctx.beginPath();
+    ctx.moveTo(r, 4); ctx.arcTo(508, 4, 508, 156, r); ctx.arcTo(508, 156, 4, 156, r);
+    ctx.arcTo(4, 156, 4, 4, r); ctx.arcTo(4, 4, 508, 4, r); ctx.closePath();
+    ctx.fillStyle = '#F5F5F0'; ctx.fill();
+    ctx.lineWidth = 10; ctx.strokeStyle = '#14171A'; ctx.stroke();
+    ctx.fillStyle = '#14171A';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    let size = 92;
+    ctx.font = '700 ' + size + 'px "Space Mono", monospace';
+    while (ctx.measureText(text).width > 440 && size > 30) { size -= 6; ctx.font = '700 ' + size + 'px "Space Mono", monospace'; }
+    ctx.fillText(text, 256, 84);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.encoding = THREE.sRGBEncoding;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(wide || 1.15, 0.36, 0.05),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.05 }));
+    return m;
+  }
+  function attachPlates(g, text, front) {
+    if (!text) return;
+    const box = new THREE.Box3().setFromObject(g);
+    const plate = plateMesh(text, Math.min(1.15, (box.max.x - box.min.x) * 0.55));
+    const y = Math.max(0.45, box.min.y + 0.55);
+    const rear = plate; rear.position.set((box.min.x + box.max.x) / 2, y, box.min.z - 0.03);
+    g.add(rear);
+    g.userData.plates = [rear];
+    if (front !== false) {
+      const fp = plate.clone(); fp.position.z = box.max.z + 0.03; g.add(fp);
+      g.userData.plates.push(fp);
+    }
+  }
+
   // ---------- open-source model cars (Kenney Car Kit, CC0) ----------
   const CDN = 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/';
   // bodyNames: meshes the body color applies to. size: footprint target in world units.
@@ -123,14 +226,15 @@
     police:     { file: CDN + 'car-kit/police.glb',          label: 'POLICE' },
     tractor:    { file: CDN + 'car-kit/tractor.glb',         label: 'TRACTOR' },
     scooter:    { file: CDN + 'mini-skate/scooter.glb',      label: 'SCOOTER', bodyNames: ['scooter'], size: 3.6 },
-    skateboard: { file: CDN + 'mini-skate/skateboard.glb',   label: 'SKATEBOARD', bodyNames: ['skateboard'], size: 3.4 }
+    skateboard: { file: CDN + 'mini-skate/skateboard.glb',   label: 'SKATEBOARD', bodyNames: ['skateboard'], size: 3.4 },
+    bike:       { procedural: true,                            label: 'MOTORBIKE' }
   };
   const _templates = {};
   let _loaded = false;
   function loadModels(done) {
     if (_loaded) { done && done(); return; }
     if (typeof THREE.GLTFLoader !== 'function') { _loaded = true; done && done(); return; } // loader script missing: wedge fallback
-    const keys = Object.keys(MODELS);
+    const keys = Object.keys(MODELS).filter(k => !MODELS[k].procedural);
     let left = keys.length;
     const fin = () => { if (--left === 0) { _loaded = true; done && done(); } };
     const loader = new THREE.GLTFLoader();
@@ -186,8 +290,13 @@
 
   // cfg: { model, body, smoke }
   function makeModelCar(cfg) {
+    if (MODELS[cfg.model] && MODELS[cfg.model].procedural) {
+      const bg = makeBike(cfg);
+      attachPlates(bg, (cfg.plate || '').trim().toUpperCase(), false);
+      return bg;
+    }
     const tpl = _templates[cfg.model] || _templates.apex;
-    if (!tpl) return makeCar(cfg); // fallback to the built wedge until models load
+    if (!tpl) { const wg = makeCar(cfg); attachPlates(wg, (cfg.plate || '').trim().toUpperCase()); return wg; } // fallback to the built wedge until models load
     const g = tpl.clone(true);
     const stripNames = (MODELS[cfg.model] && MODELS[cfg.model].strip) || [];
     if (stripNames.length) {
@@ -228,6 +337,7 @@
     g.userData.shadow = sh;
     g.userData.wheels = wheels;
     g.userData.steerWheels = steerWheels;
+    attachPlates(g, (cfg.plate || '').trim().toUpperCase());
     return g;
   }
 
