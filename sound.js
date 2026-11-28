@@ -109,8 +109,50 @@
     src.start(t);
   }
 
+  // ---------- race-day atmosphere: crowd ambience + commentator ----------
+  let crowdSrc = null, crowdGain = null, crowdLFO = null, commentOn = false;
+  function crowdStart() {
+    if (!unlocked || muted || crowdSrc) return;
+    const len = Math.floor(ctx.sampleRate * 2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 850;
+    const g = ctx.createGain(); g.gain.value = 0.05;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.23;
+    const lfoG = ctx.createGain(); lfoG.gain.value = 0.02;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    src.connect(lp); lp.connect(g); g.connect(master);
+    src.start(); lfo.start();
+    crowdSrc = src; crowdGain = g; crowdLFO = lfo; commentOn = true;
+  }
+  function crowdStop() {
+    if (!crowdSrc) return;
+    try { crowdSrc.stop(); crowdLFO.stop(); } catch (e) {}
+    crowdSrc = null; crowdGain = null; crowdLFO = null; commentOn = false;
+  }
+  function crowdCheer(big) {
+    if (!crowdSrc) return;
+    noiseBurst(big ? 1.6 : 0.9, big ? 0.5 : 0.3, 700, 1400);
+    if (crowdGain) {
+      crowdGain.gain.setTargetAtTime(0.14, ctx.currentTime, 0.1);
+      crowdGain.gain.setTargetAtTime(0.05, ctx.currentTime + 0.9, 0.6);
+    }
+  }
+  function comment(text) {
+    if (!commentOn || muted || !window.speechSynthesis) return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.12; u.pitch = 1.0; u.volume = 0.85;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
   const S = {
     unlock,
+    crowdStart, crowdStop, crowdCheer, comment,
     engineTick,
     isMuted: () => muted,
     toggleMute: () => { setMuted(!muted); return muted; },
