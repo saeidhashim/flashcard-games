@@ -75,6 +75,25 @@
       }
       step(() => race.mcq && race.mcq.state === 'cooldown' && race.mcq.coolLeft < 3.4);
     }
+    else if (TEST.shot === 'pit') {
+      step(() => !!race.mcq, 40000);
+      step(() => race._pit && race._pit.phase === 'work', 6000);
+      step(() => false, 50);
+      if (Q.get('crew') === '1') { $('dim').style.display = 'none'; $('mcq').style.display = 'none'; }
+    }
+    else if (TEST.shot === 'pitvid') {
+      // stepped capture: crew in, work loop, auto-answer, crew out, drive-off
+      const frames = [];
+      const grab = () => { renderer.render(scene, camera); frames.push(renderer.domElement.toDataURL('image/jpeg', 0.75)); };
+      step(() => !!race.mcq, 40000);
+      let f = 0;
+      while (f++ < 96) { race.update(1 / 30); grab(); }
+      window.__frames = frames;
+      window.__framesReady = true;
+      console.log('PITVID frames', frames.length);
+      finishShot();
+      return;
+    }
     else if (TEST.shot === 'minehit') { step(() => race.me.stuck > 0, 30000); step(() => false, 4); }
     else if (TEST.shot === 'blastpin') {
       step(() => race.elapsed > 9);
