@@ -148,6 +148,12 @@ body[data-screen="race"].touchon #touchui{display:block}
 #btnGas{right:22px;bottom:26px;background:#5EE6AC}
 #btnBrake{right:22px;bottom:138px;background:#FF9DB8}
 #btnDrift{right:32px;bottom:250px;background:#FFE08A;width:76px;height:56px;font-size:11px}
+#btnNitro{right:32px;bottom:334px;background:#C9A6FF;width:76px;height:56px;font-size:11px}
+#btnNitro.cd{opacity:.45}
+#nitroPill{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:7;background:#fff;border:2.5px solid #14171A;border-radius:999px;box-shadow:3px 3px 0 #14171A;padding:8px 18px;font-family:'Space Mono',monospace;font-weight:700;font-size:12px;letter-spacing:2px;color:#14171A;display:none}
+body[data-screen="race"] #nitroPill{display:block}
+#nitroPill.on{background:#C9A6FF}
+#nitroPill.cd{opacity:.55}
 /* ---------- banner ---------- */
 #banner{position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:20;background:#FF5A6E;color:#fff;border:2.5px solid #14171A;border-radius:14px;box-shadow:4px 4px 0 #14171A;padding:12px 22px;font-family:'Space Mono',monospace;font-weight:700;font-size:13px;letter-spacing:2px;display:none}
 @media (max-width:760px){
@@ -248,10 +254,12 @@ body[data-screen="race"].touchon #touchui{display:block}
   </div>
   <div class="minimap"><svg width="128" height="128" id="mmsvg"></svg></div>
   <div class="brand">FLASHCARD GAMES · FLASHCARD GP</div>
-  <div class="hint">W A S D DRIVE · SPACE DRIFT · M SOUND</div>
+  <div class="hint">W A S D DRIVE · SPACE DRIFT · SHIFT NITRO · M SOUND</div>
+  <div id="nitroPill">NITRO READY · SHIFT</div>
   <div id="touchui">
     <div id="joy"><div id="knob"></div></div>
     <div class="tpedal" id="btnDrift">DRIFT</div>
+    <div class="tpedal" id="btnNitro">NITRO</div>
     <div class="tpedal" id="btnBrake">BRAKE</div>
     <div class="tpedal" id="btnGas">GAS</div>
   </div>
@@ -291,15 +299,15 @@ body[data-screen="race"].touchon #touchui{display:block}
 
 <div id="banner"></div>
 
-<script src="three.min.js?v=5"></script>
+<script src="three.min.js?v=6"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="peerjs.min.js?v=5"></script>
-<script src="sets.js?v=5"></script>
-<script src="net.js?v=5"></script>
-<script src="sound.js?v=5"></script>
-<script src="car.js?v=5"></script>
-<script src="world.js?v=5"></script>
-<script src="game.js?v=5"></script>
-<script src="main.js?v=5"></script>
+<script src="peerjs.min.js?v=6"></script>
+<script src="sets.js?v=6"></script>
+<script src="net.js?v=6"></script>
+<script src="sound.js?v=6"></script>
+<script src="car.js?v=6"></script>
+<script src="world.js?v=6"></script>
+<script src="game.js?v=6"></script>
+<script src="main.js?v=6"></script>
 </body>
 </html>
