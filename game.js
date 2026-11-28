@@ -93,7 +93,8 @@
     // ---------- MCQ ----------
     _openMcq() {
       const set = this.set;
-      const qi = this.order[(this.me.gridIndex * 13 + this.me.lap * 5 + 1) % this.order.length];
+      // every lap draws a random question from the pool
+      const qi = this.order[(Math.random() * this.order.length) | 0];
       const q = set.questions[qi];
       this.mcq = { q: q, state: 'asking', autoDelay: null, autoWrong: false };
       this.frozen = true;
@@ -389,14 +390,33 @@
         }
       }
 
-      // tire smoke on slip or launch
+      // tire-stack obstacles: bump and slow down
+      const obs = this.world.obstacles || [];
+      for (let oi = 0; oi < obs.length; oi++) {
+        const ob = obs[oi];
+        const dx = p.pos.x - ob.x, dz = p.pos.z - ob.z;
+        const d = Math.hypot(dx, dz), rr = ob.r + 0.9;
+        if (d < rr && d > 1e-4) {
+          p.pos.x = ob.x + dx / d * rr; p.pos.z = ob.z + dz / d * rr;
+          const vn = (p.vx * dx + p.vz * dz) / d;
+          if (vn < 0) { p.vx -= dx / d * vn * 1.6; p.vz -= dz / d * vn * 1.6; }
+          p.speed *= 0.55;
+          this.smoke.emit(p.pos.x, p.pos.y + 0.5, p.pos.z, p.carCfg.smoke || 0xffffff, 1.6);
+        }
+      }
+
+      // tire smoke: drifting, launch burnouts, speed wisps, off-road dust
       const vlen = Math.hypot(p.vx, p.vz);
-      if (vlen > 4) {
+      if (vlen > 3) {
         const slip = Math.abs((p.vx * fz - p.vz * fx) / vlen);
-        if (slip > 0.38 || (up && vlen < 8 && Math.random() < 0.3)) {
-          if (Math.random() < 0.55) {
-            this.smoke.emit(p.pos.x - fx * 1.8, 0.4, p.pos.z - fz * 1.8, p.carCfg.smoke || 0xffffff, slip);
+        const burnout = up && vlen < 9;
+        const sy = p.pos.y + 0.35;
+        if (slip > 0.18 || burnout) {
+          if (Math.random() < 0.85) {
+            this.smoke.emit(p.pos.x - fx * 1.8, sy, p.pos.z - fz * 1.8, p.carCfg.smoke || 0xffffff, 0.8 + slip);
           }
+        } else if (vlen > 22 && Math.random() < 0.18) {
+          this.smoke.emit(p.pos.x - fx * 2.0, sy, p.pos.z - fz * 2.0, p.carCfg.smoke || 0xffffff, 0.35);
         }
       }
       p.group.userData.steerWheels.forEach(w => { w.rotation.y = -steer * 0.4; });
