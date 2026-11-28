@@ -10,11 +10,12 @@
   const NAMES = ['SPEEDY', 'TURBO', 'ZOOMER', 'ROCKET', 'DASHER', 'BOLT', 'COMET', 'DRIFTER'];
   const hex = n => '#' + n.toString(16).padStart(6, '0');
 
-  let cfg = { name: '', body: 0x5EE6AC, smoke: 0xFF9DB8, model: 'apex' };
+  let cfg = { name: '', body: 0x5EE6AC, smoke: 0xFF9DB8, model: 'apex', plate: '' };
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
     if (Q.get('model') && FCG_car.MODELS[Q.get('model')]) cfg.model = Q.get('model');
+    if (Q.get('plate')) cfg.plate = Q.get('plate').toUpperCase().slice(0, 13);
   } catch (e) {}
 
   // ---------- three.js boot ----------
@@ -35,6 +36,9 @@
     });
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 900);
+    const unlockAudio = () => { if (window.FCG_sound) FCG_sound.unlock(); };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
     world = FCG_buildWorld(scene);
     buildPodium();
     if (!TEST.shot) requestAnimationFrame(loop);
@@ -124,16 +128,17 @@
   }
 
   function carCfgForMesh() {
-    return { model: cfg.model, body: cfg.body, smoke: cfg.smoke, stripe: 0xffffff };
+    return { model: cfg.model, body: cfg.body, smoke: cfg.smoke, stripe: 0xffffff, plate: cfg.plate || '' };
   }
   function carCfgForNet() {
     return carCfgForMesh();
   }
   function netCfgToMesh(c, cb) {
-    cb({ model: c.model || 'apex', body: c.body, smoke: c.smoke, stripe: c.stripe || 0xffffff });
+    cb({ model: c.model || 'apex', body: c.body, smoke: c.smoke, stripe: c.stripe || 0xffffff, plate: c.plate || '' });
   }
 
   function show(id) {
+    document.body.dataset.screen = id;
     screen = id;
     ['home', 'garage', 'lobby', 'race', 'results'].forEach(s => $(s).classList.toggle('on', s === id));
     if (id === 'garage' || id === 'lobby') {
@@ -181,9 +186,12 @@
     });
   }
 
+  let garageFrom = 'home';
   function initGarage() {
     $('fName').value = cfg.name;
     $('fName').addEventListener('input', () => { cfg.name = $('fName').value.toUpperCase().slice(0, 10); saveCfg(); });
+    $('fPlate').value = cfg.plate || '';
+    $('fPlate').addEventListener('input', () => { cfg.plate = $('fPlate').value.toUpperCase().slice(0, 13); $('fPlate').value = cfg.plate; saveCfg(); refreshHero(); });
     modelRow();
     swatchRow($('bodySw'), BODY_COLS, 'body');
     swatchRow($('smokeSw'), SMOKE_COLS, 'smoke');
@@ -198,6 +206,7 @@
     };
 
     $('btnReady').onclick = onReady;
+    $('btnGarageBack').onclick = () => show(garageFrom === 'lobby' ? 'lobby' : 'home');
   }
 
   // ---------- net + lobby ----------
@@ -238,15 +247,18 @@
     if (!cfg.name) { cfg.name = 'SPEEDY'; $('fName').value = cfg.name; }
     saveCfg();
     if (SOLO) { enterLobby(); return; }
-    const hello = { t: 'hello', name: myName(), car: carCfgForNet() };
-    if (net.isHost) {
-      players[0] = { id: net.id, name: myName(), car: carCfgForNet() };
-      net.broadcast({ t: 'roster', players: players, laps: laps, track: track });
+    if (garageFrom === 'lobby' && (net.isHost || net.code)) {
+      const hello = { t: 'hello', name: myName(), car: carCfgForNet() };
+      if (net.isHost) {
+        players[0] = { id: net.id, name: myName(), car: carCfgForNet() };
+        net.broadcast({ t: 'roster', players: players, laps: laps, track: track });
+      } else {
+        net.send(hello);
+      }
       enterLobby();
-    } else {
-      net.send(hello);
-      enterLobby();
+      return;
     }
+    show('home');
   }
 
   function enterLobby() {
@@ -300,7 +312,8 @@
     $('lapsVal').textContent = laps;
     $('lapsMinus').onclick = () => setLaps(Math.max(1, laps - 1));
     $('lapsPlus').onclick = () => setLaps(Math.min(5, laps + 1));
-    $('btnEdit').onclick = () => show('garage');
+    $('btnEdit').onclick = () => { garageFrom = 'lobby'; show('garage'); };
+    $('btnLobbyHome').onclick = () => { try { net.destroy(); } catch (e) {} location.href = location.pathname; };
     $('btnStart').onclick = () => {
       if (SOLO) { beginRace(soloStartMsg()); return; }
       const msg = {
@@ -377,6 +390,8 @@
   });
   net.on('results', d => { if (!net.isHost) showResults(d.standings); });
   net.on('reset', () => { if (!net.isHost) backToLobby(); });
+  net.on('rehosted', () => banner('ROOM BACK ONLINE ✓', 2200));
+  net.on('hostdown', () => banner('CONNECTION DROPPED · RECONNECTING…', 5000));
   net.on('hostleft', () => {
     banner('HOST LEFT · ROOM CLOSED', 2600);
     teardownRace();
@@ -596,6 +611,9 @@
     });
     const winner = standings[0];
     $('resTitle').textContent = winner ? (winner.id === myId() ? 'YOU WIN!' : winner.name + ' WINS!') : 'RACE OVER';
+    const st = race && race.localStats ? race.localStats() : null;
+    const an = $('resAnswers');
+    if (an) an.textContent = st && st.asked > 0 ? 'ANSWERS: ' + st.firstTry + ' / ' + st.asked + ' FIRST TRY' : '';
     if (net.isHost || SOLO) { $('btnAgain').style.display = 'block'; $('resWait').style.display = 'none'; }
     else { $('btnAgain').style.display = 'none'; $('resWait').style.display = 'block'; }
     // swap the world for the podium scene (park the race cars out of sight)
@@ -639,8 +657,7 @@
       net.host().then(code => {
         players = [{ id: net.id, name: myName(), car: carCfgForNet() }];
         history.replaceState(null, '', '?room=' + code);
-        show('garage');
-        $('garageSub').textContent = 'ROOM CODE ' + code.toUpperCase() + ' · 1 RACER';
+        enterLobby();
       }).catch(e => {
         $('homeErr').textContent = 'COULD NOT CREATE ROOM — CHECK YOUR CONNECTION';
       }).finally(() => {
@@ -654,22 +671,25 @@
       $('homeErr').textContent = '';
       $('btnJoin').textContent = 'JOINING…';
       net.join(code).then(() => {
-        show('garage');
-        $('garageSub').textContent = 'ROOM CODE ' + code.toUpperCase();
+        net.send({ t: 'hello', name: myName(), car: carCfgForNet() });
+        enterLobby();
       }).catch(e => {
         $('homeErr').textContent = e && e.message === 'room-not-found' ? 'ROOM NOT FOUND — CHECK THE CODE' : 'COULD NOT CONNECT';
       }).finally(() => { $('btnJoin').textContent = 'JOIN ▶'; });
     }
     $('btnJoin').onclick = () => doJoin($('joinCode').value);
+    $('btnGarage').onclick = () => { garageFrom = 'home'; $('garageSub').textContent = 'SET UP YOUR RIDE — SAVED ON THIS DEVICE'; show('garage'); };
     $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin($('joinCode').value); });
     const pre = Q.get('room');
     if (pre && /^[a-z0-9]{6}$/.test(pre)) $('joinCode').value = pre;
+    if (TEST.shot === 'home') setTimeout(pinShot, 400);
   }
 
   // ---------- go ----------
   function start() {
+    if ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Q.get('touch') === '1') document.body.classList.add('touchon');
     boot();
-    FCG_car.loadModels(() => { if (screen === 'garage' || screen === 'lobby') refreshHero(); });
+    FCG_car.loadModels(() => { if (screen === 'garage' || screen === 'lobby') { refreshHero(); if (TEST.shot === 'lobby') { window.__render = () => renderer.render(scene, camera); window.__render(); pinShot(); } } });
     initHome(); initGarage(); initLobby();
     setLaps(parseInt(Q.get('laps') || '3', 10));
     if (SOLO) {
@@ -682,6 +702,10 @@
           if (Q.get('cam') === 'front') { camera.position.set(0.6, 2.3, 6.8); camera.lookAt(-2.2, 0.9, 0); }
           refreshHero(); window.__hero = heroCar; window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
         });
+      }
+      if (TEST.shot === 'falls') {
+        camera.position.set(-10, 8, -78); camera.lookAt(9, 9, -34);
+        window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
       }
       if (TEST.shot === 'lobby' && SOLO) {
         // headless capture of the room lobby with the map picker
@@ -703,7 +727,7 @@
   }
 
   // ---------- test hooks ----------
-  window.FCG = { race: () => race };
+  window.FCG = { race: () => race, net: () => net };
 
   window.addEventListener('DOMContentLoaded', () => {
     // wait briefly for webfonts so canvas textures (banner, tags, numbers) render in the right face
