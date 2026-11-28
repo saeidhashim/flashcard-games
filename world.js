@@ -58,6 +58,15 @@
         [-0.60, -1.05, 0]],
       mountains: [[5, 5, 40, 26], [-52, -40, 24, 15], [58, 52, 22, 14]]
     },
+    desert: {
+      id: 'desert', name: 'DESERT DASH', blurb: 'red rocks & rolling dunes',
+      fog: 0xF0C48C, ground: 0xE9C67F,
+      ctrl: [
+        [0.00, -1.25, 0], [0.85, -1.15, 0.5], [1.45, -0.75, 1.5], [1.55, -0.15, 3],
+        [1.25, 0.45, 5], [0.65, 0.90, 7], [-0.05, 1.10, 8], [-0.75, 1.05, 6.5],
+        [-1.25, 0.75, 4], [-1.45, 0.25, 2], [-1.30, -0.35, 1], [-0.85, -0.85, 0], [-0.40, -1.15, 0]],
+      mesas: [[46, -40, 30, 22], [-52, -30, 22, 15], [58, 38, 26, 18], [-40, 55, 20, 13], [6, 66, 16, 10]]
+    },
     cones: {
       id: 'cones', name: 'CONE ALLEY', blurb: 'dodge the tire stacks',
       fog: 0xC9A7E0, ground: 0x41c86c,
@@ -113,6 +122,7 @@
     const def = TRACKS[trackId] || TRACKS.canyon;
     TRACK_W = def.id === 'cones' ? 5.5 : 16; // one very tough single lane; three lanes elsewhere
     const NIGHT = def.id === 'night';
+    const DESERT = def.id === 'desert';
     const root = new THREE.Group(); scene.add(root);
     scene.fog = new THREE.Fog(def.fog, NIGHT ? 85 : 110, NIGHT ? 300 : 380);
     if (NIGHT) {
@@ -172,16 +182,17 @@
     }
 
     if (!NIGHT) {
-    // mountain ring, snow on the tall peaks
+    // mountain ring, snow on the tall peaks (flat-top mesas on desert)
     for (let i = 0; i < 14; i++) {
       const a = i / 14 * Math.PI * 2 + 0.2;
       const r = 215 + ((i * 37) % 60);
       const h = 26 + ((i * 53) % 38);
-      const m = new THREE.Mesh(new THREE.ConeGeometry(h * 0.95, h, 5),
-        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x7B61B8 : 0x8F6FD1, flatShading: true, roughness: 1 }));
+      const m = new THREE.Mesh(
+        DESERT ? new THREE.CylinderGeometry(h * 0.52, h * 0.8, h, 8) : new THREE.ConeGeometry(h * 0.95, h, 5),
+        new THREE.MeshStandardMaterial({ color: DESERT ? (i % 2 ? 0xB45A3C : 0xC96F4A) : (i % 2 ? 0x7B61B8 : 0x8F6FD1), flatShading: true, roughness: 1 }));
       m.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r);
       m.rotation.y = i; root.add(m);
-      if (h > 36) {
+      if (h > 36 && !DESERT) {
         const snow = new THREE.Mesh(new THREE.ConeGeometry(h * 0.30, h * 0.32, 5),
           new THREE.MeshStandardMaterial({ color: 0xFFF3FA, flatShading: true, roughness: 1 }));
         snow.position.set(Math.cos(a) * r, h - h * 0.16 - 2, Math.sin(a) * r);
@@ -226,11 +237,22 @@
 
     // ---------- mountains the track twists around (per circuit) ----------
     (function () {
-      const rockCols = [0x8F7A9E, 0x7B6A94];
+      const rockCols = DESERT ? [0xC96F4A, 0xB45A3C] : [0x8F7A9E, 0x7B6A94];
       const snowM = new THREE.MeshStandardMaterial({ color: 0xFFF3FA, flatShading: true, roughness: 1 });
       // dense road samples: clearance is measured against the real ribbon, not just ctrl points
       const roadPts = [];
       for (let i = 0; i < 160; i++) roadPts.push(curve.getPointAt(i / 160));
+      (def.mesas || []).forEach((m, mi) => {
+        // flat-top red-rock butte
+        const clear = roadPts.every(p => Math.hypot(p.x - m[0], p.z - m[1]) > m[2] + 14);
+        if (!clear) return;
+        const butte = new THREE.Mesh(new THREE.CylinderGeometry(m[2] * 0.62, m[2], m[3], 9),
+          new THREE.MeshStandardMaterial({ color: rockCols[mi % 2], flatShading: true, roughness: 1 }));
+        butte.position.set(m[0], m[3] / 2 - 1.5, m[1]); butte.rotation.y = mi * 0.9; root.add(butte);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(m[2] * 0.66, m[2] * 0.62, m[3] * 0.12, 9),
+          new THREE.MeshStandardMaterial({ color: 0xD98A5B, flatShading: true, roughness: 1 }));
+        cap.position.set(m[0], m[3] - m[3] * 0.06 - 1.5, m[1]); cap.rotation.y = mi * 0.9; root.add(cap);
+      });
       (def.mountains || []).forEach((m, mi) => {
         const mx = m[0], mz = m[1], mr = m[2], mh = m[3];
         // never drop a mountain on the road (full base radius + margin)
@@ -425,14 +447,63 @@
     }
     function rock(x, z, s) {
       const r = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0),
-        new THREE.MeshStandardMaterial({ color: 0xB9A9C9, flatShading: true }));
+        new THREE.MeshStandardMaterial({ color: DESERT ? 0xC98A62 : 0xB9A9C9, flatShading: true }));
       r.position.set(x, 0.5 * s, z); r.scale.set(s, s * 0.7, s); r.rotation.y = x; root.add(r);
     }
-    if (!NIGHT) {
+    function cactus(x, z, s) {
+      const g = new THREE.Group();
+      const cm = new THREE.MeshStandardMaterial({ color: 0x3E8E4F, flatShading: true, roughness: 1 });
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 4.2, 7), cm); col.position.y = 2.1; g.add(col);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 7, 5), cm); cap.position.y = 4.2; g.add(cap);
+      [-1, 1].forEach(sd => {
+        const arm = new THREE.Group();
+        const out = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 1.3, 6), cm); out.rotation.z = sd * Math.PI / 2; out.position.x = sd * 0.65; arm.add(out);
+        const up = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.5, 6), cm); up.position.set(sd * 1.25, 0.7, 0); arm.add(up);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 5), cm); tip.position.set(sd * 1.25, 1.45, 0); arm.add(tip);
+        arm.position.y = sd > 0 ? 2.6 : 1.9; g.add(arm);
+      });
+      g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = x * 2.3; root.add(g);
+    }
+    if (DESERT) {
+      // extra saguaro stands
+      for (let i = 0; i < 40; i++) {
+        const a = i / 40 * Math.PI * 2 + 0.19, r = 95 + ((i * 41) % 85);
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (farFromTrack(x, z, TRACK_W / 2 + 5)) cactus(x, z, 0.9 + (i % 4) * 0.35);
+      }
+      // rolling dunes: soft sand bumps away from the road
+      const duneM = new THREE.MeshStandardMaterial({ color: 0xDFB472, flatShading: true, roughness: 1 });
+      for (let i = 0; i < 26; i++) {
+        const a = i / 26 * Math.PI * 2 + 0.53, r = 80 + ((i * 53) % 110);
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (!farFromTrack(x, z, TRACK_W / 2 + 12)) continue;
+        const d = new THREE.Mesh(new THREE.SphereGeometry(14 + (i % 3) * 7, 8, 5), duneM);
+        d.position.set(x, -3.5, z); d.scale.y = 0.32; d.rotation.y = i; root.add(d);
+      }
+      // red-rock arch over the road mid-lap
+      (function () {
+        const f = frameAt(0.45);
+        const am = new THREE.MeshStandardMaterial({ color: 0xC96F4A, flatShading: true, roughness: 1 });
+        const arch = new THREE.Group();
+        [-1, 1].forEach(sd => {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(2.6, 9.5, 2.2), am);
+          pil.position.set(sd * (TRACK_W / 2 + 2.6), 4.75 - f.p.y * 0, 0); arch.add(pil);
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.6, 3.0), am);
+          foot.position.set(sd * (TRACK_W / 2 + 2.6), 0.8, 0); arch.add(foot);
+        });
+        const lin = new THREE.Mesh(new THREE.BoxGeometry(TRACK_W + 10.5, 2.2, 2.6), am);
+        lin.position.y = 10.4; arch.add(lin);
+        const lin2 = new THREE.Mesh(new THREE.BoxGeometry(TRACK_W + 6.5, 1.5, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0xD98A5B, flatShading: true, roughness: 1 }));
+        lin2.position.y = 8.9; arch.add(lin2);
+        arch.position.set(f.p.x, f.p.y, f.p.z); arch.rotation.y = f.yaw; root.add(arch);
+      })();
+    }
+    if (!NIGHT && !DESERT) {
     [[-39, -124, 1.4], [36, -115, 1.1], [124, -52, 1.5], [104, 72, 1.2], [26, 104, 1.6], [-78, 98, 1.1], [-124, 26, 1.4], [-104, -65, 1.0], [0, -39, 0.9], [16, 36, 0.8], [-31, 13, 1.0], [72, -13, 1.2], [-59, -20, 0.9]]
       .forEach(p => { if (farFromTrack(p[0], p[1], TRACK_W / 2 + 5)) pine(p[0], p[1], p[2]); });
     }
-    if (!NIGHT) {
+    if (!NIGHT && !DESERT) {
     // dense forest belts all around the circuit
     for (let i = 0; i < 90; i++) {
       const a = i / 90 * Math.PI * 2 + 0.07, r = 108 + ((i * 37) % 78);
@@ -440,7 +511,7 @@
       if (farFromTrack(x, z, TRACK_W / 2 + 5)) pine(x, z, 1.1 + (i % 4) * 0.3);
     }
     }
-    if (!NIGHT) {
+    if (!NIGHT && !DESERT) {
     // pines climbing the mountain flank
     for (let i = 0; i < 22; i++) {
       const a = i / 22 * Math.PI * 2 + 0.31, rr = 34 + (i * 13) % 16;
@@ -449,12 +520,12 @@
     }
     }
     if (!NIGHT) {
-    // roadside clusters just off the kerbs
+    // roadside clusters just off the kerbs (pines; cacti on desert)
     for (let i = 0; i < 26; i++) {
       const t = (i * 0.037 + 0.05) % 1, f = frameAt(t);
       const side = i % 2 ? 1 : -1, off = TRACK_W / 2 + 4.5 + (i % 3) * 2.5;
       const x = f.p.x + f.nx * side * off, z = f.p.z + f.nz * side * off;
-      if (f.p.y < 2.5 && farFromTrack(x, z, TRACK_W / 2 + 3)) pine(x, z, 1.0 + (i % 3) * 0.3);
+      if (f.p.y < 2.5 && farFromTrack(x, z, TRACK_W / 2 + 3)) (DESERT ? cactus : pine)(x, z, 1.0 + (i % 3) * 0.3);
     }
     }
     // chevron arrow signs on the sharper corners
@@ -489,7 +560,7 @@
     for (let i = 0; i < 30; i++) {
       const a = i / 30 * Math.PI * 2 + 0.13, r = 124 + ((i * 29) % 65);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (farFromTrack(x, z, TRACK_W / 2 + 6)) pine(x, z, 1.3 + (i % 3) * 0.35);
+      if (farFromTrack(x, z, TRACK_W / 2 + 6)) (DESERT ? cactus : pine)(x, z, 1.3 + (i % 3) * 0.35);
     }
     }
     if (!NIGHT) {
@@ -500,7 +571,7 @@
       const hr = 15 + (i % 3) * 6;
       if (!farFromTrack(x, z, hr + TRACK_W / 2 + 6)) continue;
       const h = new THREE.Mesh(new THREE.SphereGeometry(hr, 8, 6),
-        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x35bd66 : 0x49d77c, flatShading: true }));
+        new THREE.MeshStandardMaterial({ color: DESERT ? (i % 2 ? 0xE3BD7A : 0xEFCF94) : (i % 2 ? 0x35bd66 : 0x49d77c), flatShading: true }));
       h.position.set(x, -5, z); h.scale.y = 0.45; root.add(h);
     }
     for (let i = 0; i < 10; i++) {
@@ -509,7 +580,7 @@
       const hr = 26 + (i % 3) * 9;
       if (!farFromTrack(x, z, hr + TRACK_W / 2 + 6)) continue;
       const h = new THREE.Mesh(new THREE.SphereGeometry(hr, 8, 6),
-        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x3ecf6e : 0x57dc86, flatShading: true }));
+        new THREE.MeshStandardMaterial({ color: DESERT ? (i % 2 ? 0xDBB26E : 0xE9C67F) : (i % 2 ? 0x3ecf6e : 0x57dc86), flatShading: true }));
       h.position.set(x, -7, z); h.scale.y = 0.5; root.add(h);
     }
     }
@@ -524,7 +595,7 @@
         const off = (TRACK_W / 2 + 2.2) * side;
         posts.push(new THREE.Vector3(f.p.x + f.nx * off, f.p.y, f.p.z + f.nz * off));
       }
-      const postM = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
+      const postM = new THREE.MeshStandardMaterial({ color: DESERT ? 0xB08A5E : 0xffffff, flatShading: true });
       for (let i = 0; i < posts.length; i++) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 0.14), postM);
         post.position.set(posts[i].x, posts[i].y + 0.5, posts[i].z); root.add(post);
@@ -562,7 +633,7 @@
 
     if (!NIGHT) {
     // ground patches
-    const patchCols = [0x35bd66, 0x49d77c, 0x3ecf6e];
+    const patchCols = DESERT ? [0xE3BD7A, 0xEFCF94, 0xDBB26E] : [0x35bd66, 0x49d77c, 0x3ecf6e];
     for (let i = 0; i < 55; i++) {
       const a = Math.random() * Math.PI * 2, r = 16 + Math.random() * 170;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -590,7 +661,7 @@
       const x = p.x + (-tan.z) * side * off, z = p.z + tan.x * side * off;
       if (!farFromTrack(x, z, TRACK_W / 2 + 2)) continue;
       const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 + Math.random() * 0.8, 0),
-        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x2FD67B : 0x3bbf6e, flatShading: true }));
+        new THREE.MeshStandardMaterial({ color: DESERT ? (i % 2 ? 0xB8A05E : 0xC7AE6E) : (i % 2 ? 0x2FD67B : 0x3bbf6e), flatShading: true }));
       b.position.set(x, 0.55, z); b.scale.y = 0.75; root.add(b);
     }
     }
