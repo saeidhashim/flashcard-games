@@ -514,7 +514,8 @@
     }
     }
 
-    // white picket fences
+    // white picket fences (segments shared with the collision barrierAt below)
+    const FENCE_SEGS = [[0.02, 0.14, 1], [0.18, 0.34, -1], [0.38, 0.52, 1], [0.56, 0.72, -1], [0.76, 0.9, 1], [0.88, 0.99, -1]];
     function fenceRun(t0, t1, side) {
       const posts = [];
       const n = Math.max(2, Math.round((t1 - t0) * 420));
@@ -543,8 +544,7 @@
       }
     }
     if (!NIGHT) {
-    fenceRun(0.02, 0.14, 1); fenceRun(0.18, 0.34, -1); fenceRun(0.38, 0.52, 1);
-    fenceRun(0.56, 0.72, -1); fenceRun(0.76, 0.9, 1); fenceRun(0.88, 0.99, -1);
+    FENCE_SEGS.forEach(s => fenceRun(s[0], s[1], s[2]));
     }
 
     // skid marks
@@ -1237,12 +1237,26 @@
       }
     };
 
+    // collision line for the visible side barriers, or null where the edge is open.
+    // night: concrete walls hug both edges the whole lap (inner face hw + 1.15 - 0.21).
+    // elsewhere: picket fences only on their segments (inner face hw + 2.2 - 0.07).
+    const WALL_LAT = TRACK_W / 2 + 0.94, FENCE_LAT = TRACK_W / 2 + 2.13;
+    function barrierAt(t, side) {
+      if (NIGHT) return WALL_LAT;
+      for (let i = 0; i < FENCE_SEGS.length; i++) {
+        const s = FENCE_SEGS[i];
+        if (s[2] === side && t >= s[0] && t <= s[1]) return FENCE_LAT;
+      }
+      return null;
+    }
+
     return {
       id: def.id,
       name: def.name,
       curve: curve,
       TRACK_W: TRACK_W,
       tracker: tracker,
+      barrierAt: barrierAt,
       obstacles: obstacles,
       group: root,
       tick: function (dt, t) { anim.forEach(f => f(dt, t)); }
