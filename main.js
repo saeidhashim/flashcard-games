@@ -11,7 +11,7 @@
   const NAMES = ['SPEEDY', 'TURBO', 'ZOOMER', 'ROCKET', 'DASHER', 'BOLT', 'COMET', 'DRIFTER'];
   const hex = n => '#' + n.toString(16).padStart(6, '0');
 
-  let cfg = { name: '', number: 7, body: 0x5EE6AC, tire: 0xE8E8E8, smoke: 0xFF9DB8, draw: null };
+  let cfg = { name: '', number: 7, body: 0x5EE6AC, tire: 0xE8E8E8, smoke: 0xFF9DB8, draw: null, model: 'apex' };
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
@@ -109,15 +109,15 @@
   }
 
   function carCfgForMesh() {
-    return { body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
+    return { model: cfg.model, body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
              stripe: 0xffffff, draw: $('drawCv') };
   }
   function carCfgForNet() {
-    return { body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
+    return { model: cfg.model, body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
              stripe: 0xffffff, draw: $('drawCv').toDataURL() };
   }
   function netCfgToMesh(c, cb) {
-    const out = { body: c.body, tire: c.tire, smoke: c.smoke, number: c.number, stripe: c.stripe || 0xffffff, draw: null };
+    const out = { model: c.model || 'apex', body: c.body, tire: c.tire, smoke: c.smoke, number: c.number, stripe: c.stripe || 0xffffff, draw: null };
     if (!c.draw) return cb(out);
     const img = new Image();
     img.onload = () => {
@@ -164,12 +164,26 @@
     } catch (e) {}
   }
 
+  function modelRow() {
+    const el = $('modelSw');
+    el.innerHTML = '';
+    Object.keys(FCG_car.MODELS).forEach(k => {
+      const d = document.createElement('div');
+      d.className = 'btn ghost' + (cfg.model === k ? ' selmodel' : '');
+      d.style.cssText = 'padding:8px 12px;font-size:12px' + (cfg.model === k ? ';background:#14171A;color:#fff' : '');
+      d.textContent = FCG_car.MODELS[k].label;
+      d.onclick = () => { cfg.model = k; saveCfg(); modelRow(); refreshHero(); };
+      el.appendChild(d);
+    });
+  }
+
   function initGarage() {
     $('fName').value = cfg.name;
     $('fName').addEventListener('input', () => { cfg.name = $('fName').value.toUpperCase().slice(0, 10); saveCfg(); });
     $('numVal').textContent = String(cfg.number).padStart(2, '0');
     $('numMinus').onclick = () => { cfg.number = ((cfg.number + 98) % 99) + 1; $('numVal').textContent = String(cfg.number).padStart(2, '0'); saveCfg(); refreshHero(); };
     $('numPlus').onclick = () => { cfg.number = (cfg.number % 99) + 1; $('numVal').textContent = String(cfg.number).padStart(2, '0'); saveCfg(); refreshHero(); };
+    modelRow();
     swatchRow($('bodySw'), BODY_COLS, 'body');
     swatchRow($('tireSw'), TIRE_COLS, 'tire');
     swatchRow($('smokeSw'), SMOKE_COLS, 'smoke');
@@ -378,13 +392,14 @@
       qseed: (Math.random() * 1e9) >>> 0,
       players: [
         { id: 'solo-me', name: myName(), car: carCfgForNet() },
-        { id: 'bot1', name: 'MIA', car: { body: 0xFF9DB8, tire: 0xE8E8E8, smoke: 0xFFFFFF, number: 23, stripe: 0xffffff } },
-        { id: 'bot2', name: 'LEO', car: { body: 0xFFE08A, tire: 0x2A2D34, smoke: 0x5EE6AC, number: 11, stripe: 0xFF5A6E } }
+        { id: 'bot1', name: 'MIA', car: { model: 'comet', body: 0xFF9DB8, tire: 0xE8E8E8, smoke: 0xFFFFFF, number: 23, stripe: 0xffffff } },
+        { id: 'bot2', name: 'LEO', car: { model: 'ion', body: 0xFFE08A, tire: 0x2A2D34, smoke: 0x5EE6AC, number: 11, stripe: 0xFF5A6E } }
       ]
     };
   }
 
   function beginRace(msg) {
+    if (!FCG_car.modelsReady()) { FCG_car.loadModels(() => beginRace(msg)); return; }
     teardownRace();
     podiumG.visible = false;
     const set = window.FCG_SETS[0];
@@ -545,6 +560,7 @@
   // ---------- go ----------
   function start() {
     boot();
+    FCG_car.loadModels(() => { if (screen === 'garage' || screen === 'lobby') refreshHero(); });
     initHome(); initGarage(); initLobby();
     setLaps(parseInt(Q.get('laps') || '3', 10));
     if (SOLO) {
@@ -564,6 +580,9 @@
       show('home');
     }
   }
+
+  // ---------- test hooks ----------
+  window.FCG = { race: () => race, startRace, leaveRace };
 
   window.addEventListener('DOMContentLoaded', () => {
     // wait briefly for webfonts so canvas textures (banner, tags, numbers) render in the right face
