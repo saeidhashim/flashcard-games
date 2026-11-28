@@ -481,6 +481,8 @@
     teardownRace();
     podiumG.visible = false;
     rebuildWorld(msg.track || 'canyon');
+    if (world.id === 'night' && window.FCG_sound && FCG_sound.crowdStart) FCG_sound.crowdStart();
+    else if (window.FCG_sound && FCG_sound.crowdStop) FCG_sound.crowdStop();
     const set = window.FCG_raceSet ? window.FCG_raceSet() : window.FCG_SETS[0];
     const order = window.FCG_setOrder(set, msg.qseed);
     const built = [];
@@ -682,6 +684,7 @@
   }
 
   function teardownRace() {
+    if (window.FCG_sound && FCG_sound.crowdStop) FCG_sound.crowdStop();
     if (stateTimer) { clearInterval(stateTimer); stateTimer = null; }
     if (race) { race.destroy(); race = null; }
     if (podRace) {
