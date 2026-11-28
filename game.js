@@ -79,13 +79,6 @@
       this.me = this.players.find(p => p.id === this.localId);
       window.__race = this; // test hook
 
-      // pit stops: MIDNIGHT GP replaces lap-line questions with a personal pit stop
-      this.pitMode = this.world.id === 'night';
-      this.pitT = 0.26 + ((this.me.gridIndex * 0.13) % 0.62);
-      this._pitDoneLap = -1;
-      this._pit = null;
-      if (this.pitMode) this._buildPit();
-
       // lap segment pills sized to this race
       const segs = this._el('lapsegs');
       segs.innerHTML = '';
@@ -113,8 +106,6 @@
     destroy() {
       window.removeEventListener('keydown', this._kd);
       window.removeEventListener('keyup', this._ku);
-      this._pitDispose();
-      if (this._pitProps) this.scene.remove(this._pitProps);
       this.mines.forEach(m => this.scene.remove(m.mesh));
       this.mines = [];
       this.players.forEach(p => this.scene.remove(p.group));
@@ -131,14 +122,11 @@
       const q = set.questions[qi];
       this.mcq = { q: q, state: 'asking', autoDelay: null, autoWrong: false };
       this.frozen = true;
-      if (this.pitMode) this._pitStart();
       this.me.speed = 0; this.me.vx = 0; this.me.vz = 0;
       this._el('dim').style.display = 'block';
       this._el('mcq').style.display = 'block';
       this._el('coolbar').style.display = 'none';
-      this._el('mcqkick').textContent = this.pitMode
-        ? 'PIT STOP · LAP ' + (this.me.lap + 1) + ' · FRESH WHEELS'
-        : 'CHECKPOINT · LAP ' + this.me.lap + ' DONE · ' + set.title.toUpperCase();
+      this._el('mcqkick').textContent = 'CHECKPOINT · LAP ' + this.me.lap + ' DONE · ' + set.title.toUpperCase();
       this._el('mcqq').textContent = q.q;
       this._el('mcqfoot').textContent = 'ANSWER TO KEEP RACING';
       const opts = this._el('opts');
@@ -191,123 +179,6 @@
       this._el('dim').style.display = 'none';
       this._el('mcq').style.display = 'none';
       this.mcq = null;
-    }
-    // ---------- pit stop (MIDNIGHT GP) ----------
-    _buildPit() {
-      // painted pit box on the right edge at this.pitT + a PIT board
-      const w = this.world, c = w.curve;
-      const p = c.getPointAt(this.pitT), tan = c.getTangentAt(this.pitT);
-      const nx = -tan.z, nz = tan.x;
-      const g = new THREE.Group();
-      const hw = (w.TRACK_W || 11) / 2;
-      const paint = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.4, 5.4),
-        new THREE.MeshBasicMaterial({ color: 0x2E6BFF, transparent: true, opacity: 0.35 }));
-      paint.rotation.x = -Math.PI / 2;
-      paint.rotation.z = -Math.atan2(tan.x, tan.z);
-      paint.position.set(p.x + nx * (hw - 2.2), p.y + 0.06, p.z + nz * (hw - 2.2));
-      g.add(paint);
-      const frame = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.8, 5.8),
-        new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.5 }));
-      frame.rotation.x = -Math.PI / 2; frame.rotation.z = paint.rotation.z;
-      frame.position.set(paint.position.x, p.y + 0.04, paint.position.z);
-      g.add(frame);
-      // PIT board on a post outside the barrier line
-      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
-      const cx = cv.getContext('2d');
-      cx.fillStyle = '#10142E'; cx.fillRect(0, 0, 256, 128);
-      cx.strokeStyle = '#FF3B5C'; cx.lineWidth = 10; cx.strokeRect(5, 5, 246, 118);
-      cx.fillStyle = '#FFFFFF'; cx.font = '900 72px Archivo Black, sans-serif';
-      cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('PIT', 128, 68);
-      const tex = new THREE.CanvasTexture(cv);
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3),
-        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-      const yaw = Math.atan2(tan.x, tan.z);
-      board.position.set(p.x + nx * (hw + 2.4), p.y + 1.7, p.z + nz * (hw + 2.4));
-      board.rotation.y = yaw + Math.PI;
-      g.add(board);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.8, 6),
-        new THREE.MeshLambertMaterial({ color: 0x333A55 }));
-      post.position.set(board.position.x, p.y + 0.7, board.position.z);
-      g.add(post);
-      this.scene.add(g);
-      this._pitProps = g;
-    }
-    _pitCrewFig(shirt, helmet) {
-      const g = new THREE.Group();
-      const lam = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
-      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.14), lam(0x181D33)); legL.position.set(-0.09, 0.17, 0);
-      const legR = legL.clone(); legR.position.x = 0.09;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.22), lam(shirt)); body.position.y = 0.56;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), lam(0xE8B98A)); head.position.y = 0.9;
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55), lam(helmet));
-      cap.position.y = 0.94;
-      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.1), lam(shirt)); armL.position.set(-0.24, 0.58, 0);
-      const armR = armL.clone(); armR.position.x = 0.24;
-      g.add(legL, legR, body, head, cap, armL, armR);
-      g.scale.setScalar(1.25);
-      g.userData.armR = armR; g.userData.armL = armL;
-      return g;
-    }
-    _pitStart() {
-      // two crew slide in from the sides with a spare wheel, mime the change
-      const car = this.me;
-      const a = this._pitCrewFig(0xE63B55, 0xFFFFFF);
-      const b = this._pitCrewFig(0x2E6BFF, 0xFF3B5C);
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12),
-        new THREE.MeshLambertMaterial({ color: 0x14161F, flatShading: true }));
-      tire.rotation.z = Math.PI / 2;
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.26, 8),
-        new THREE.MeshLambertMaterial({ color: 0xB9C2D8 }));
-      hub.rotation.z = Math.PI / 2; tire.add(hub);
-      this.scene.add(a, b, tire);
-      this._pit = { a, b, tire, phase: 'in', t: 0, yaw: car.yaw, x: car.pos.x, y: car.pos.y, z: car.pos.z };
-      if (window.FCG_sound && FCG_sound.pitgun) FCG_sound.pitgun();
-    }
-    _pitSpot(lx, lz) {
-      // car-local offset to world (car is frozen at the pit)
-      const p = this._pit, s = Math.sin(p.yaw), c = Math.cos(p.yaw);
-      return { x: p.x + c * lx + s * lz, y: p.y, z: p.z - s * lx + c * lz };
-    }
-    _pitTick(dt) {
-      const p = this._pit;
-      p.t += dt;
-      const ease = k => 1 - Math.pow(1 - Math.min(1, k), 3);
-      // crew A: rear-left wheel; crew B: front-right wheel; tire rolls in from the left
-      const A0 = this._pitSpot(-7.5, -1.6), A1 = this._pitSpot(-1.55, -0.95);
-      const B0 = this._pitSpot(7.5, 1.6), B1 = this._pitSpot(1.55, 1.0);
-      const T0 = this._pitSpot(-8.5, -1.7), T1 = this._pitSpot(-1.95, -1.0);
-      if (p.phase === 'in') {
-        const k = ease(p.t / 0.5);
-        p.a.position.set(A0.x + (A1.x - A0.x) * k, p.y, A0.z + (A1.z - A0.z) * k);
-        p.b.position.set(B0.x + (B1.x - B0.x) * k, p.y, B0.z + (B1.z - B0.z) * k);
-        p.tire.position.set(T0.x + (T1.x - T0.x) * k, p.y + 0.34, T0.z + (T1.z - T0.z) * k);
-        p.tire.rotation.x -= dt * 12;
-        p.a.rotation.y = p.yaw + Math.PI / 2; p.b.rotation.y = p.yaw - Math.PI / 2;
-        if (p.t >= 0.55) { p.phase = 'work'; p.t = 0; }
-      } else if (p.phase === 'work') {
-        // crouch + wrench jiggle loop until the answer lands
-        const j = Math.sin(p.t * 26) * 0.05;
-        p.a.position.set(A1.x, p.y + Math.abs(j), A1.z);
-        p.b.position.set(B1.x, p.y + Math.abs(Math.sin(p.t * 22)) * 0.05, B1.z);
-        p.a.userData.armR.rotation.z = -1.2 + j * 4;
-        p.b.userData.armL.rotation.z = 1.2 - j * 4;
-        p.a.rotation.y = p.yaw + Math.PI / 2; p.b.rotation.y = p.yaw - Math.PI / 2;
-      } else if (p.phase === 'out') {
-        const k = ease(p.t / 0.5);
-        p.a.position.set(A1.x + (A0.x - A1.x) * k, p.y, A1.z + (A0.z - A1.z) * k);
-        p.b.position.set(B1.x + (B0.x - B1.x) * k, p.y, B1.z + (B0.z - B1.z) * k);
-        p.tire.position.set(T1.x + (T0.x - T1.x) * k, p.y + 0.34, T1.z + (T0.z - T1.z) * k);
-        p.tire.rotation.x += dt * 12;
-        if (p.t >= 0.6) this._pitDispose();
-      }
-    }
-    _pitOut() { if (this._pit) { this._pit.phase = 'out'; this._pit.t = 0; } }
-    _pitDispose() {
-      if (!this._pit) return;
-      this.scene.remove(this._pit.a, this._pit.b, this._pit.tire);
-      this._pit = null;
     }
     _flashGo() {
       const c = this._el('countdown');
@@ -409,8 +280,6 @@
         if (running && p.kind !== 'remote') this._mineCheck(p);
       });
 
-      // pit crew animation (runs while the MCQ freezes the car)
-      if (this._pit) this._pitTick(dt);
 
       // MCQ state machine (loop-driven so tests can step deterministically)
       if (this.mcq) {
@@ -430,7 +299,6 @@
           if (m.okDelay <= 0) {
             this._hideMcq();
             this.frozen = false;
-            if (this.pitMode) this._pitOut();
             this.me.boost = 1.4 + 0.4 * Math.min(this.streak, 3);
             this.me.speed = 12;
             this._flashGo();
@@ -474,13 +342,6 @@
           } else {
             if (m.lap === this.laps - 1) { this._banner('FINAL LAP!', 'big'); if (window.FCG_sound) FCG_sound.lap(); }
             else if (window.FCG_sound) FCG_sound.lap();
-            if (!this.pitMode) this._openMcq();
-          }
-        }
-        // pit-stop trigger: each racer's own box mid-lap, once per lap except the last
-        if (this.pitMode && !this.frozen && !m.finished && m.lap >= 0 && m.lap <= this.laps - 2 && this._pitDoneLap < m.lap) {
-          if (m.prevT < this.pitT && m.t >= this.pitT) {
-            this._pitDoneLap = m.lap;
             this._openMcq();
           }
         }
