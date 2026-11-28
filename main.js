@@ -1,0 +1,577 @@
+/* main.js — screen flow: home → garage → lobby → race → results. */
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const SOLO = Q.get('solo') === '1';
+  const TEST = { auto: Q.get('auto') === '1', wrong: Q.get('wrong') === '1', shot: Q.get('shot') || null };
+  const $ = id => document.getElementById(id);
+
+  const BODY_COLS = [0x5EE6AC, 0xFF9DB8, 0xFFE08A, 0x9BD8FF, 0xC9B8EF, 0xFF8A66];
+  const TIRE_COLS = [0xE8E8E8, 0x2A2D34, 0x8A6B4F];
+  const SMOKE_COLS = [0xFF9DB8, 0xFFFFFF, 0x5EE6AC, 0x9BD8FF];
+  const NAMES = ['SPEEDY', 'TURBO', 'ZOOMER', 'ROCKET', 'DASHER', 'BOLT', 'COMET', 'DRIFTER'];
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+
+  let cfg = { name: '', number: 7, body: 0x5EE6AC, tire: 0xE8E8E8, smoke: 0xFF9DB8, draw: null };
+  try {
+    const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
+    if (saved) cfg = Object.assign(cfg, saved);
+  } catch (e) {}
+
+  // ---------- three.js boot ----------
+  let renderer, scene, camera, world, race = null, podiumG = null, heroCar = null;
+  let screen = 'home';
+  const clock = { last: performance.now(), t: 0 };
+
+  function boot() {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    $('c').appendChild(renderer.domElement);
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+    });
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 900);
+    world = FCG_buildWorld(scene);
+    buildPodium();
+    if (!TEST.shot) requestAnimationFrame(loop);
+  }
+
+  function loop() {
+    if (window.__shotDone) { renderer.render(scene, camera); return; }
+    requestAnimationFrame(loop);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - clock.last) / 1000);
+    clock.last = now; clock.t += dt;
+    if (race) {
+      race.update(dt);
+    } else {
+      world.tick(dt, clock.t);
+      if (heroCar && (screen === 'garage' || screen === 'lobby')) heroCar.rotation.y += dt * 0.4;
+    }
+    renderer.render(scene, camera);
+  }
+
+  // headless capture support: step the sim synchronously to a known state, render one frame, stop
+  function shotRun() {
+    if (!race) return;
+    const step = (cond, max) => { let g = 0; while (!cond() && g++ < (max || 10800)) race.update(1 / 60); };
+    if (TEST.shot === 'race') step(() => race.elapsed > 9);
+    else if (TEST.shot === 'mcq') { step(() => !!race.mcq); step(() => false, 30); }
+    else if (TEST.shot === 'cooldown') {
+      step(() => !!race.mcq);
+      if (race.mcq) {
+        const q = race.mcq.q, w = (q.a + 1) % q.choices.length;
+        race._answer(w, $('opts').children[w]);
+      }
+      step(() => race.mcq && race.mcq.state === 'cooldown' && race.mcq.coolLeft < 3.4);
+    }
+    else if (TEST.shot === 'results') step(() => !!race._resultsShown, 40000);
+    renderer.render(scene, camera);
+    const gl = renderer.getContext();
+    const px = new Uint8Array(4);
+    gl.readPixels(Math.floor(gl.drawingBufferWidth/2), Math.floor(gl.drawingBufferHeight/2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    console.log('SHOT', TEST.shot, 'cam', camera.position.toArray().map(n=>n.toFixed(1)).join(','),
+      'me', race.me ? race.me.pos.toArray().map(n=>n.toFixed(1)).join(',') : 'none',
+      'tris', renderer.info.render.triangles, 'kids', scene.children.length,
+      'cv', renderer.domElement.width + 'x' + renderer.domElement.height, 'px', Array.from(px).join(','),
+      'elapsed', race.elapsed.toFixed(1), 'mcq', !!race.mcq);
+    window.__shotDone = true;
+    pinShot();
+  }
+  function pinShot() {
+    // headless virtual-time screenshots lose the live canvas: pin a static copy in the DOM
+    const img = document.createElement('img');
+    img.src = renderer.domElement.toDataURL();
+    img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:1';
+    document.body.appendChild(img);
+  }
+
+  function buildPodium() {
+    podiumG = new THREE.Group();
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.7, 0.5, 24),
+      new THREE.MeshStandardMaterial({ color: 0xA890D8, flatShading: true }));
+    pod.position.y = 0.25; podiumG.add(pod);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(3.55, 0.09, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.52; podiumG.add(ring);
+    podiumG.position.set(-2.2, 0, 0);
+    scene.add(podiumG);
+  }
+
+  function refreshHero() {
+    if (heroCar) podiumG.remove(heroCar);
+    heroCar = FCG_car.makeCar(carCfgForMesh());
+    heroCar.position.y = 0.5;
+    podiumG.add(heroCar);
+  }
+
+  function carCfgForMesh() {
+    return { body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
+             stripe: 0xffffff, draw: $('drawCv') };
+  }
+  function carCfgForNet() {
+    return { body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
+             stripe: 0xffffff, draw: $('drawCv').toDataURL() };
+  }
+  function netCfgToMesh(c, cb) {
+    const out = { body: c.body, tire: c.tire, smoke: c.smoke, number: c.number, stripe: c.stripe || 0xffffff, draw: null };
+    if (!c.draw) return cb(out);
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      cv.getContext('2d').drawImage(img, 0, 0);
+      out.draw = cv; cb(out);
+    };
+    img.onerror = () => cb(out);
+    img.src = c.draw;
+  }
+
+  function show(id) {
+    screen = id;
+    ['home', 'garage', 'lobby', 'race', 'results'].forEach(s => $(s).classList.toggle('on', s === id));
+    if (id === 'garage' || id === 'lobby') {
+      camera.position.set(3.4, 3.1, 7.6);
+      camera.lookAt(-2.2, 1.0, 0);
+      refreshHero();
+    }
+  }
+
+  function banner(msg, ms) {
+    const b = $('banner');
+    b.textContent = msg; b.style.display = 'block';
+    clearTimeout(banner._t);
+    banner._t = setTimeout(() => { b.style.display = 'none'; }, ms || 2600);
+  }
+
+  // ---------- garage ----------
+  function swatchRow(el, cols, key) {
+    el.innerHTML = '';
+    cols.forEach(c => {
+      const d = document.createElement('div');
+      d.className = 'sw' + (cfg[key] === c ? ' sel' : '');
+      d.style.background = hex(c);
+      d.onclick = () => { cfg[key] = c; saveCfg(); swatchRow(el, cols, key); refreshHero(); };
+      el.appendChild(d);
+    });
+  }
+  function saveCfg() {
+    try {
+      const slim = Object.assign({}, cfg); delete slim.draw;
+      localStorage.setItem('fcg_cfg', JSON.stringify(slim));
+    } catch (e) {}
+  }
+
+  function initGarage() {
+    $('fName').value = cfg.name;
+    $('fName').addEventListener('input', () => { cfg.name = $('fName').value.toUpperCase().slice(0, 10); saveCfg(); });
+    $('numVal').textContent = String(cfg.number).padStart(2, '0');
+    $('numMinus').onclick = () => { cfg.number = ((cfg.number + 98) % 99) + 1; $('numVal').textContent = String(cfg.number).padStart(2, '0'); saveCfg(); refreshHero(); };
+    $('numPlus').onclick = () => { cfg.number = (cfg.number % 99) + 1; $('numVal').textContent = String(cfg.number).padStart(2, '0'); saveCfg(); refreshHero(); };
+    swatchRow($('bodySw'), BODY_COLS, 'body');
+    swatchRow($('tireSw'), TIRE_COLS, 'tire');
+    swatchRow($('smokeSw'), SMOKE_COLS, 'smoke');
+    $('btnRandom').onclick = () => {
+      cfg.body = BODY_COLS[Math.floor(Math.random() * BODY_COLS.length)];
+      cfg.tire = TIRE_COLS[Math.floor(Math.random() * TIRE_COLS.length)];
+      cfg.smoke = SMOKE_COLS[Math.floor(Math.random() * SMOKE_COLS.length)];
+      cfg.number = 1 + Math.floor(Math.random() * 99);
+      if (!cfg.name) { cfg.name = NAMES[Math.floor(Math.random() * NAMES.length)]; $('fName').value = cfg.name; }
+      $('numVal').textContent = String(cfg.number).padStart(2, '0');
+      saveCfg();
+      swatchRow($('bodySw'), BODY_COLS, 'body');
+      swatchRow($('tireSw'), TIRE_COLS, 'tire');
+      swatchRow($('smokeSw'), SMOKE_COLS, 'smoke');
+      refreshHero();
+    };
+    // drawing
+    const cv = $('drawCv'), ctx = cv.getContext('2d');
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#FF5A6E'; ctx.lineWidth = 10;
+    let drawing = false, lx = 0, ly = 0;
+    function pos(e) {
+      const r = cv.getBoundingClientRect();
+      const p = e.touches ? e.touches[0] : e;
+      return [(p.clientX - r.left) / r.width * cv.width, (p.clientY - r.top) / r.height * cv.height];
+    }
+    function start(e) { drawing = true; [lx, ly] = pos(e); e.preventDefault(); }
+    function move(e) {
+      if (!drawing) return;
+      const [x, y] = pos(e);
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(x, y); ctx.stroke();
+      lx = x; ly = y; e.preventDefault();
+    }
+    function end() { drawing = false; refreshHero(); }
+    cv.addEventListener('mousedown', start); cv.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    cv.addEventListener('touchstart', start, { passive: false });
+    cv.addEventListener('touchmove', move, { passive: false });
+    cv.addEventListener('touchend', end);
+    $('btnClearDraw').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); refreshHero(); };
+
+    $('btnReady').onclick = onReady;
+  }
+
+  // ---------- net + lobby ----------
+  const net = new FCG_Net();
+  let players = [];   // [{id,name,car(net cfg)}] self first (host order = grid order)
+  let laps = 3;
+  let resultsTimer = null;
+
+  const myId = () => SOLO ? 'solo-me' : net.id;
+  const myName = () => (cfg.name || 'SPEEDY');
+
+  function onReady() {
+    if (!cfg.name) { cfg.name = 'SPEEDY'; $('fName').value = cfg.name; }
+    saveCfg();
+    if (SOLO) { enterLobby(); return; }
+    const hello = { t: 'hello', name: myName(), car: carCfgForNet() };
+    if (net.isHost) {
+      players[0] = { id: net.id, name: myName(), car: carCfgForNet() };
+      net.broadcast({ t: 'roster', players: players, laps: laps });
+      enterLobby();
+    } else {
+      net.send(hello);
+      enterLobby();
+    }
+  }
+
+  function enterLobby() {
+    $('lobbyCode').textContent = SOLO ? 'solo' : net.code;
+    renderRoster();
+    if (net.isHost && !SOLO) {
+      $('hostCtl').style.display = 'block';
+      $('guestWait').style.display = 'none';
+      $('lobbyNote').textContent = 'YOU ARE THE HOST — KEEP THIS TAB OPEN DURING THE RACE';
+    } else if (SOLO) {
+      $('hostCtl').style.display = 'block';
+      $('guestWait').style.display = 'none';
+      $('lobbyNote').textContent = 'TEST MODE — RACING 2 BOTS';
+    } else {
+      $('hostCtl').style.display = 'none';
+      $('guestWait').style.display = 'block';
+      $('lobbyNote').textContent = 'THE HOST KEEPS THEIR TAB OPEN WHILE YOU RACE';
+    }
+    show('lobby');
+  }
+
+  function renderRoster() {
+    const list = SOLO
+      ? [{ id: 'solo-me', name: myName(), car: carCfgForNet() },
+         { id: 'bot1', name: 'MIA', car: { body: 0xFF9DB8 } },
+         { id: 'bot2', name: 'LEO', car: { body: 0xFFE08A } }]
+      : players;
+    const r = $('roster');
+    r.innerHTML = '';
+    list.forEach(p => {
+      const row = document.createElement('div');
+      row.className = 'lrow';
+      row.innerHTML = '<div class="chip" style="background:' + hex(p.car.body || 0xffffff) + '"></div>' +
+        '<div class="nm"></div>' +
+        ((net.isHost && p.id === net.id) ? '<span class="hosttag">HOST</span>' : '') +
+        '<div class="rdy">READY ✓</div>';
+      row.querySelector('.nm').textContent = p.name + (p.id === myId() ? ' (YOU)' : '');
+      r.appendChild(row);
+    });
+    $('garageSub').textContent = 'ROOM CODE ' + (SOLO ? 'SOLO' : String(net.code || '').toUpperCase()) + ' · ' + list.length + ' RACER' + (list.length === 1 ? '' : 'S');
+  }
+
+  function initLobby() {
+    $('btnCopy').onclick = () => {
+      const url = location.origin + location.pathname + '?room=' + net.code;
+      const done = () => { $('btnCopy').textContent = 'LINK COPIED ✓'; setTimeout(() => { $('btnCopy').textContent = 'COPY INVITE LINK'; }, 1600); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, done);
+      else done();
+    };
+    $('lapsVal').textContent = laps;
+    $('lapsMinus').onclick = () => setLaps(Math.max(1, laps - 1));
+    $('lapsPlus').onclick = () => setLaps(Math.min(5, laps + 1));
+    $('btnEdit').onclick = () => show('garage');
+    $('btnStart').onclick = () => {
+      if (SOLO) { beginRace(soloStartMsg()); return; }
+      const msg = {
+        t: 'start', laps: laps, qseed: (Math.random() * 1e9) >>> 0,
+        players: players.map(p => ({ id: p.id, name: p.name, car: p.car }))
+      };
+      net.broadcast(msg);
+      beginRace(msg);
+    };
+    $('btnAgain').onclick = () => {
+      if (net.isHost) net.broadcast({ t: 'reset' });
+      backToLobby();
+    };
+    $('btnLeave').onclick = () => { location.href = location.pathname; };
+  }
+  function setLaps(n) {
+    laps = n;
+    $('lapsVal').textContent = laps;
+    const segs = $('lapsegs');
+    segs.innerHTML = '';
+    for (let i = 0; i < laps; i++) {
+      const s = document.createElement('span');
+      s.className = 'seg' + (i === 0 ? ' now' : '');
+      segs.appendChild(s);
+    }
+    if (net.isHost && !SOLO) net.broadcast({ t: 'laps', n: laps });
+  }
+
+  // host handlers
+  net.on('hello', (d, fromId) => {
+    if (!net.isHost) return;
+    const existing = players.find(p => p.id === fromId);
+    if (existing) { existing.name = d.name; existing.car = d.car; }
+    else players.push({ id: fromId, name: d.name || 'RACER', car: d.car });
+    net.broadcast({ t: 'roster', players: players, laps: laps });
+    if (screen === 'lobby') renderRoster();
+  });
+  net.on('leave', (d, fromId) => {
+    if (!net.isHost) return;
+    players = players.filter(p => p.id !== fromId);
+    net.broadcast({ t: 'roster', players: players, laps: laps });
+    if (race) {
+      const p = race.players.find(x => x.id === fromId);
+      if (p) { race.scene.remove(p.group); race.players = race.players.filter(x => x.id !== fromId); }
+    }
+    if (screen === 'lobby') renderRoster();
+  });
+  net.on('state', (d, fromId) => {
+    if (!net.isHost || !race) return;
+    race.applyRemote(fromId, d.s);
+    stateCache[fromId] = d.s;
+  });
+  net.on('finish', (d, fromId) => {
+    if (!net.isHost || !race) return;
+    const p = race.players.find(x => x.id === fromId);
+    if (p) { p.finished = true; p.finishTime = d.time; }
+    checkAllFinished();
+  });
+
+  // guest handlers
+  net.on('roster', d => {
+    if (net.isHost) return;
+    players = d.players;
+    if (typeof d.laps === 'number') setLaps(d.laps);
+    if (screen === 'lobby') renderRoster();
+  });
+  net.on('laps', d => { if (!net.isHost) setLaps(d.n); });
+  net.on('start', d => { if (!net.isHost) beginRace(d); });
+  net.on('states', d => {
+    if (net.isHost || !race) return;
+    Object.keys(d.m).forEach(id => { if (id !== net.id) race.applyRemote(id, d.m[id]); });
+  });
+  net.on('results', d => { if (!net.isHost) showResults(d.standings); });
+  net.on('reset', () => { if (!net.isHost) backToLobby(); });
+  net.on('hostleft', () => {
+    banner('HOST LEFT · ROOM CLOSED', 2600);
+    teardownRace();
+    setTimeout(() => { net.destroy(); show('home'); }, 1200);
+  });
+
+  // ---------- race ----------
+  let stateCache = {};
+  let stateTimer = null;
+
+  function soloStartMsg() {
+    return {
+      laps: parseInt(Q.get('laps') || laps, 10),
+      qseed: (Math.random() * 1e9) >>> 0,
+      players: [
+        { id: 'solo-me', name: myName(), car: carCfgForNet() },
+        { id: 'bot1', name: 'MIA', car: { body: 0xFF9DB8, tire: 0xE8E8E8, smoke: 0xFFFFFF, number: 23, stripe: 0xffffff } },
+        { id: 'bot2', name: 'LEO', car: { body: 0xFFE08A, tire: 0x2A2D34, smoke: 0x5EE6AC, number: 11, stripe: 0xFF5A6E } }
+      ]
+    };
+  }
+
+  function beginRace(msg) {
+    teardownRace();
+    podiumG.visible = false;
+    const set = window.FCG_SETS[0];
+    const order = window.FCG_setOrder(set, msg.qseed);
+    const built = [];
+    let pending = msg.players.length;
+    msg.players.forEach((p, i) => {
+      netCfgToMesh(p.car || {}, meshCfg => {
+        built[i] = {
+          id: p.id, name: p.name, car: meshCfg,
+          kind: SOLO ? (p.id === 'solo-me' ? 'local' : 'ai') : (p.id === net.id ? 'local' : 'remote')
+        };
+        if (--pending === 0) {
+          race = new FCG_Race({
+            scene: scene, camera: camera, world: world,
+            set: set, order: order, laps: msg.laps,
+            players: built, localId: SOLO ? 'solo-me' : net.id,
+            test: TEST,
+            hooks: {
+              onTick: onRaceTick,
+              onFinish: onLocalFinish
+            }
+          });
+          show('race');
+          if (net.isHost && !SOLO) {
+            stateCache = {};
+            stateTimer = setInterval(() => {
+              if (!race) return;
+              const m = race.localState();
+              stateCache[net.id] = m;
+              net.broadcast({ t: 'states', m: stateCache });
+            }, 85);
+          }
+        }
+      });
+    });
+  }
+
+  function onRaceTick() {
+    if (!race) return;
+    if (!SOLO && !net.isHost) net.send({ t: 'state', s: race.localState() });
+    if (SOLO) {
+      const all = race.players.every(p => p.finished);
+      if (all && !race._resultsShown) {
+        race._resultsShown = true;
+        setTimeout(() => {
+          showResults(race.standings().map(p => ({ id: p.id, name: p.name, time: p.finishTime, car: p.carCfg })));
+        }, 1500);
+      }
+    }
+  }
+
+  function onLocalFinish(time) {
+    if (SOLO) return; // handled by onRaceTick
+    if (net.isHost) {
+      checkAllFinished();
+    } else {
+      net.send({ t: 'finish', time: time });
+    }
+  }
+
+  function checkAllFinished() {
+    if (!race || !net.isHost) return;
+    const all = race.players.every(p => p.finished);
+    if (all && !race._resultsSent) {
+      race._resultsSent = true;
+      const standings = race.standings().map(p => ({ id: p.id, name: p.name, time: p.finishTime, car: p.carCfg }));
+      setTimeout(() => {
+        net.broadcast({ t: 'results', standings: netStandings(standings) });
+        showResults(standings);
+      }, 1500);
+    } else if (!race._resultsTimer) {
+      race._resultsTimer = true;
+      setTimeout(() => {
+        if (!race || race._resultsSent) return;
+        race._resultsSent = true;
+        const standings = race.standings().map(p => ({ id: p.id, name: p.name, time: p.finished ? p.finishTime : null, car: p.carCfg }));
+        net.broadcast({ t: 'results', standings: netStandings(standings) });
+        showResults(standings);
+      }, 45000);
+    }
+  }
+  // net cfgs may carry dataURL drawings already; pass through as-is
+  function netStandings(s) { return s; }
+
+  function fmtTime(t) {
+    if (t == null) return 'DNF';
+    const m = Math.floor(t / 60), s = t - m * 60;
+    return m + ':' + s.toFixed(1).padStart(4, '0');
+  }
+
+  function showResults(standings) {
+    const rows = $('resRows');
+    rows.innerHTML = '';
+    const medals = ['1ST', '2ND', '3RD'];
+    standings.forEach((p, i) => {
+      const row = document.createElement('div');
+      row.className = 'resrow' + (i < 3 ? ' p' + (i + 1) : '');
+      row.innerHTML = '<div class="place">' + (medals[i] || (i + 1)) + '</div>' +
+        '<div class="chip" style="background:' + hex((p.car && p.car.body) || 0xffffff) + '"></div>' +
+        '<div class="nm"></div><div class="tm">' + fmtTime(p.time) + '</div>';
+      row.querySelector('.nm').textContent = p.name + (p.id === myId() ? ' (YOU)' : '');
+      rows.appendChild(row);
+    });
+    if (net.isHost || SOLO) { $('btnAgain').style.display = 'block'; $('resWait').style.display = 'none'; }
+    else { $('btnAgain').style.display = 'none'; $('resWait').style.display = 'block'; }
+    show('results');
+  }
+
+  function backToLobby() {
+    teardownRace();
+    show('lobby');
+    renderRoster();
+  }
+
+  function teardownRace() {
+    if (stateTimer) { clearInterval(stateTimer); stateTimer = null; }
+    if (race) { race.destroy(); race = null; }
+    if (podiumG) podiumG.visible = true;
+  }
+
+  // ---------- home ----------
+  function initHome() {
+    $('btnCreate').onclick = () => {
+      $('homeErr').textContent = '';
+      $('btnCreate').classList.add('disabled');
+      $('btnCreate').textContent = 'CREATING…';
+      net.host().then(code => {
+        players = [{ id: net.id, name: myName(), car: carCfgForNet() }];
+        history.replaceState(null, '', '?room=' + code);
+        show('garage');
+        $('garageSub').textContent = 'ROOM CODE ' + code.toUpperCase() + ' · 1 RACER';
+      }).catch(e => {
+        $('homeErr').textContent = 'COULD NOT CREATE ROOM — CHECK YOUR CONNECTION';
+      }).finally(() => {
+        $('btnCreate').classList.remove('disabled');
+        $('btnCreate').textContent = 'CREATE ROOM';
+      });
+    };
+    function doJoin(code) {
+      code = String(code || '').trim().toLowerCase();
+      if (!/^[a-z0-9]{6}$/.test(code)) { $('homeErr').textContent = 'CODES ARE 6 LETTERS/DIGITS'; return; }
+      $('homeErr').textContent = '';
+      $('btnJoin').textContent = 'JOINING…';
+      net.join(code).then(() => {
+        show('garage');
+        $('garageSub').textContent = 'ROOM CODE ' + code.toUpperCase();
+      }).catch(e => {
+        $('homeErr').textContent = e && e.message === 'room-not-found' ? 'ROOM NOT FOUND — CHECK THE CODE' : 'COULD NOT CONNECT';
+      }).finally(() => { $('btnJoin').textContent = 'JOIN ▶'; });
+    }
+    $('btnJoin').onclick = () => doJoin($('joinCode').value);
+    $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin($('joinCode').value); });
+    const pre = Q.get('room');
+    if (pre && /^[a-z0-9]{6}$/.test(pre)) $('joinCode').value = pre;
+  }
+
+  // ---------- go ----------
+  function start() {
+    boot();
+    initHome(); initGarage(); initLobby();
+    setLaps(parseInt(Q.get('laps') || '3', 10));
+    if (SOLO) {
+      show('garage');
+      $('garageSub').textContent = 'ROOM CODE SOLO · 3 RACERS';
+      if (TEST.shot === 'garage') { refreshHero(); renderer.render(scene, camera); pinShot(); }
+      if (TEST.auto && TEST.shot !== 'garage') {
+        // jump straight into the race for headless captures
+        setTimeout(() => beginRace(soloStartMsg()), 50);
+        if (TEST.shot) {
+          const iv = setInterval(() => {
+            if (race) { clearInterval(iv); shotRun(); }
+          }, 100);
+        }
+      }
+    } else {
+      show('home');
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    // wait briefly for webfonts so canvas textures (banner, tags, numbers) render in the right face
+    const fonts = Promise.all([
+      document.fonts.load('84px "Archivo Black"'),
+      document.fonts.load('700 58px "Space Mono"'),
+      document.fonts.load('700 15px "Space Mono"')
+    ]).catch(() => {});
+    Promise.race([fonts, new Promise(r => setTimeout(r, 2500))]).then(start);
+  });
+})();
