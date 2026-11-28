@@ -1,17 +1,6 @@
 /* car.js — wedge supercar factory, name tags, tire smoke. */
 (function () {
-  function numTexture(n) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-    const ctx = cv.getContext('2d');
-    ctx.beginPath(); ctx.arc(64, 64, 58, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.lineWidth = 8; ctx.strokeStyle = '#14171A'; ctx.stroke();
-    ctx.font = '64px "Archivo Black", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#14171A';
-    ctx.fillText(String(n), 64, 70);
-    const t = new THREE.CanvasTexture(cv); return t;
-  }
-
-  // cfg: { body, tire, smoke, number, stripe, draw (canvas|null) }
+  // cfg: { body, smoke, stripe }
   function makeCar(cfg) {
     const g = new THREE.Group();
     const bm = new THREE.MeshStandardMaterial({ color: cfg.body, flatShading: true, roughness: 0.25, metalness: 0.15 });
@@ -38,7 +27,7 @@
     // wheels: steerGroup (front) > spinGroup > tire + hub
     const wheelG = new THREE.CylinderGeometry(0.5, 0.5, 0.4, 12);
     const wm = new THREE.MeshStandardMaterial({ color: 0x1a1d24, flatShading: true, roughness: 0.9 });
-    const hubM = new THREE.MeshStandardMaterial({ color: cfg.tire, flatShading: true, roughness: 0.4, metalness: 0.3 });
+    const hubM = new THREE.MeshStandardMaterial({ color: 0xE8E8E8, flatShading: true, roughness: 0.4, metalness: 0.3 });
     const wheels = [], steerWheels = [];
     [[-1.0, 1.35, true], [1.0, 1.35, true], [-1.0, -1.35, false], [1.0, -1.35, false]].forEach(p => {
       const sg = new THREE.Group(); sg.position.set(p[0], 0.5, p[1]);
@@ -56,25 +45,6 @@
       const h = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.06), new THREE.MeshBasicMaterial({ color: 0xFFF6D8 }));
       h.position.set(x, 0.55, 2.16); g.add(h);
     });
-
-    // number discs
-    const nt = numTexture(cfg.number == null ? '07' : cfg.number);
-    [-1, 1].forEach(side => {
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshBasicMaterial({ map: nt, transparent: true }));
-      pl.position.set(side * 0.97, 0.55, 0.6); pl.rotation.y = side * Math.PI / 2; g.add(pl);
-    });
-
-    // player drawing as side decals
-    if (cfg.draw) {
-      const dt = new THREE.CanvasTexture(cfg.draw);
-      [-1, 1].forEach(side => {
-        const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.55),
-          new THREE.MeshBasicMaterial({ map: dt, transparent: true }));
-        pl.position.set(side * 0.97, 0.56, -0.6); pl.rotation.y = side * Math.PI / 2;
-        if (side < 0) pl.rotation.y += Math.PI; // mirror so it reads correctly on the far side
-        g.add(pl);
-      });
-    }
 
     // soft blob shadow
     const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16),
@@ -141,19 +111,19 @@
   }
 
   // ---------- open-source model cars (Kenney Car Kit, CC0) ----------
+  const CDN = 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/';
+  // bodyNames: meshes the body color applies to. size: footprint target in world units.
   const MODELS = {
-    apex:  { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/sedan-sports.glb',    label: 'APEX GT' },
-    comet: { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/hatchback-sports.glb', label: 'COMET R' },
-    gp:    { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/race.glb',            label: 'GP RACER' },
-    ion:   { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/race-future.glb',     label: 'ION-X' }
-  };
-  // hood decal anchor per model (normalized car: length ~4.3, nose +Z).
-  // Height and slope are measured off the actual body mesh at runtime.
-  const HOOD = {
-    apex:  { z: 1.45, w: 1.25, l: 0.75 },
-    comet: { z: 1.30, w: 1.20, l: 0.75 },
-    gp:    { z: 1.60, w: 1.00, l: 0.70 },
-    ion:   { z: 1.42, w: 0.82, l: 0.58 }
+    apex:       { file: CDN + 'car-kit/sedan-sports.glb',    label: 'APEX GT' },
+    comet:      { file: CDN + 'car-kit/hatchback-sports.glb', label: 'COMET R' },
+    gp:         { file: CDN + 'car-kit/race.glb',            label: 'GP RACER' },
+    ion:        { file: CDN + 'car-kit/race-future.glb',     label: 'ION-X' },
+    kart:       { file: CDN + 'car-kit/kart-oobi.glb',       label: 'GO KART', bodyNames: ['kart-oobi'], strip: ['character'] },
+    firetruck:  { file: CDN + 'car-kit/firetruck.glb',       label: 'FIRE TRUCK', size: 4.9 },
+    police:     { file: CDN + 'car-kit/police.glb',          label: 'POLICE' },
+    tractor:    { file: CDN + 'car-kit/tractor.glb',         label: 'TRACTOR' },
+    scooter:    { file: CDN + 'mini-skate/scooter.glb',      label: 'SCOOTER', bodyNames: ['scooter'], size: 3.6 },
+    skateboard: { file: CDN + 'mini-skate/skateboard.glb',   label: 'SKATEBOARD', bodyNames: ['skateboard'], size: 3.4 }
   };
   const _templates = {};
   let _loaded = false;
@@ -166,7 +136,7 @@
     const loader = new THREE.GLTFLoader();
     keys.forEach(k => {
       loader.load(MODELS[k].file,
-        gltf => { try { _templates[k] = normalizeModel(gltf.scene); } catch (e) { console.log('CARDBG normalize fail', k, String(e)); } fin(); },
+        gltf => { try { normalizeModel._size = MODELS[k].size; _templates[k] = normalizeModel(gltf.scene); normalizeModel._size = null; } catch (e) { console.log('CARDBG normalize fail', k, String(e)); } fin(); },
         undefined,
         err => { console.log('CARDBG load fail', k, String(err && err.message || err)); fin(); });
     });
@@ -174,7 +144,8 @@
   function normalizeModel(root) {
     const box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3());
-    const s = 4.3 / Math.max(size.x, size.z);
+    const target = (normalizeModel._size || 4.3);
+    const s = target / Math.max(size.x, size.z);
     root.scale.setScalar(s);
     box.setFromObject(root);
     const c = box.getCenter(new THREE.Vector3());
@@ -188,7 +159,7 @@
   // take the player's hue; grays, whites, blacks and shading are preserved)
   const _texCache = {};
   function hueShiftedTexture(srcTex, hex) {
-    const key = (srcTex.image && srcTex.image.src ? srcTex.image.src : 'cv') + '|' + hex;
+    const key = srcTex.uuid + '|' + hex;
     if (_texCache[key]) return _texCache[key];
     const img = srcTex.image;
     const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
@@ -213,73 +184,43 @@
     return t;
   }
 
-  // cfg: { model, body, tire, smoke, number, draw }
+  // cfg: { model, body, smoke }
   function makeModelCar(cfg) {
     const tpl = _templates[cfg.model] || _templates.apex;
     if (!tpl) return makeCar(cfg); // fallback to the built wedge until models load
     const g = tpl.clone(true);
+    const stripNames = (MODELS[cfg.model] && MODELS[cfg.model].strip) || [];
+    if (stripNames.length) {
+      const doomed = [];
+      g.traverse(o => {
+        const nm = (o.name || '').toLowerCase();
+        if (stripNames.some(s => nm === s || nm.indexOf(s + '_') === 0)) doomed.push(o);
+      });
+      for (const d of doomed) { if (d.parent) d.parent.remove(d); }
+    }
     const wheels = [], steerWheels = [];
     g.traverse(o => {
       if (!o.isMesh) return;
       o.material = o.material.clone();
       const n = (o.name || '').toLowerCase();
-      if (n === 'body' || n === 'spoiler') {
+      const bodyNames = (MODELS[cfg.model] && MODELS[cfg.model].bodyNames) || ['body', 'spoiler'];
+      const isBody = bodyNames.some(b => n === b || n.indexOf(b + '_') === 0);
+      if (isBody) {
         if (o.material.map && o.material.map.image) {
           o.material.map = hueShiftedTexture(o.material.map, cfg.body);
         } else {
           o.material.color.set(cfg.body);
         }
       } else if (n.indexOf('wheel') === 0) {
-        // the GLB wheels are a single textured mesh, so a light tint was
-        // invisible: drop the colormap and recolor the whole wheel solid
+        // the GLB wheels are a single textured mesh; recolor solid dark
         o.material.map = null;
-        o.material.color.set(cfg.tire || 0x2A2D34);
+        o.material.color.set(0x2A2D34);
         o.material.needsUpdate = true;
         o.rotation.order = 'YXZ';
         wheels.push(o);
         if (n.indexOf('front') >= 0) steerWheels.push(o);
       }
     });
-    // number discs on the sides
-    const nt = numTexture(cfg.number == null ? '07' : cfg.number);
-    [-1, 1].forEach(side => {
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshBasicMaterial({ map: nt, transparent: true }));
-      pl.position.set(side * 1.12, 0.62, 0); pl.rotation.y = side * Math.PI / 2;
-      g.add(pl);
-    });
-    // player drawing as a hood decal (per-model anchor, faces up, top toward the windshield)
-    if (cfg.draw) {
-      const hood = HOOD[cfg.model] || HOOD.apex;
-      const dt = new THREE.CanvasTexture(cfg.draw);
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(hood.w, hood.l),
-        new THREE.MeshBasicMaterial({ map: dt, transparent: true }));
-      // measure the real hood surface: raycast down over the decal footprint
-      g.updateMatrixWorld(true);
-      const ray = new THREE.Raycaster();
-      let top = -Infinity;
-      const surf = [];
-      for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
-        const sx = ix * hood.w * 0.32, sz = hood.z + iz * hood.l * 0.32;
-        ray.set(new THREE.Vector3(sx, 6, sz), new THREE.Vector3(0, -1, 0));
-        const hit = ray.intersectObject(g, true).filter(h => (h.object.name || '').indexOf('wheel') !== 0)[0];
-        if (hit) { surf.push({ z: sz, y: hit.point.y }); if (hit.point.y > top) top = hit.point.y; }
-      }
-      let y = top > -Infinity ? top + 0.05 : 0.9;
-      // slope: front column vs back column average height
-      const back = surf.filter(s => s.z < hood.z - hood.l * 0.2);
-      const front = surf.filter(s => s.z > hood.z + hood.l * 0.2);
-      let tilt = 0;
-      if (back.length && front.length) {
-        const by = back.reduce((a, s) => a + s.y, 0) / back.length;
-        const fy = front.reduce((a, s) => a + s.y, 0) / front.length;
-        tilt = Math.atan2(by - fy, hood.l * 0.64);
-        // recenter on the slope midpoint so the card floats evenly
-        y = Math.max(by, fy) + 0.05 + Math.abs(by - fy) / 2;
-      }
-      pl.rotation.x = -Math.PI / 2 + tilt;
-      pl.position.set(0, y, hood.z);
-      g.add(pl);
-    }
     // soft blob shadow
     const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16),
       new THREE.MeshBasicMaterial({ color: 0x14171A, transparent: true, opacity: 0.22 }));
