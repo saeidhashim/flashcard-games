@@ -162,13 +162,13 @@
         this.streak = 0;
         if (window.FCG_sound) FCG_sound.wrong();
         this.mcq.state = 'cooldown';
-        this.mcq.coolLeft = 5;
+        this.mcq.coolLeft = 3;
         el.classList.add('no');
         [...this._el('opts').children].forEach((k, j) => { if (j !== i && j !== q.a) k.classList.add('off'); });
         [...this._el('opts').children].forEach(k => k.onclick = null);
         const bar = this._el('coolbar');
         bar.style.display = 'flex';
-        this._el('cooltext').textContent = 'WRONG · TRY AGAIN IN 5s';
+        this._el('cooltext').textContent = 'WRONG · TRY AGAIN IN 3s';
         this._el('mcqfoot').textContent = 'RIGHT ANSWER SETS YOU OFF AGAIN';
       }
     }
