@@ -87,13 +87,13 @@
       }
       this.i = 0;
     }
-    emit(x, y, z, color, strength) {
+    emit(x, y, z, color, strength, ttl) {
       const p = this.pool[this.i]; this.i = (this.i + 1) % this.pool.length;
       p.m.visible = true;
       p.m.material.color.setHex(color);
       p.m.position.set(x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5);
       p.m.scale.setScalar(0.5 + Math.random() * 0.4);
-      p.life = 0; p.ttl = 0.55 + Math.random() * 0.3;
+      p.life = 0; p.ttl = ttl || (0.55 + Math.random() * 0.3);
       p.vx = (Math.random() - 0.5) * 1.2; p.vy = 1.6 + Math.random(); p.vz = (Math.random() - 0.5) * 1.2;
       p.grow = 1.8 + (strength || 1);
     }
@@ -177,6 +177,91 @@
     return g;
   }
 
+
+  // ---------- VANTA GT: in-house neon hypercar (3-win unlock, no external asset) ----------
+  function makeHyper(cfg) {
+    const NEON = 0x4DF3FF;
+    const g = new THREE.Group();
+    const bm = new THREE.MeshStandardMaterial({ color: cfg.body, flatShading: true, roughness: 0.18, metalness: 0.3 });
+    const ink = new THREE.MeshStandardMaterial({ color: 0x101218, flatShading: true, roughness: 0.5 });
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x1B2740, flatShading: true, roughness: 0.1, metalness: 0.4 });
+    const neon = new THREE.MeshBasicMaterial({ color: NEON });
+
+    // low, wide, long hull
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.42, 4.6), bm); body.position.y = 0.5; g.add(body);
+    // sharp dropping nose
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, 1.5), bm);
+    nose.position.set(0, 0.6, 2.35); nose.rotation.x = 0.24; g.add(nose);
+    // front splitter + canards (dark)
+    const spl = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.55), ink); spl.position.set(0, 0.3, 2.6); g.add(spl);
+    [-1, 1].forEach(sd => {
+      const can2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.3), ink);
+      can2.position.set(sd * 1.05, 0.44, 2.35); can2.rotation.z = sd * -0.2; g.add(can2);
+    });
+    // cab-forward teardrop canopy
+    const can = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.36, 1.8), glassM);
+    can.position.set(0, 0.86, 0.2); can.rotation.x = -0.07; g.add(can);
+    // side intake blades + neon edge line
+    [-1, 1].forEach(sd => {
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 1.7), ink);
+      bl.position.set(sd * 1.03, 0.58, -0.35); g.add(bl);
+      const ne = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.7), neon);
+      ne.position.set(sd * 1.09, 0.78, -0.35); g.add(ne);
+      // neon skirt line along the whole lower edge
+      const sk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 4.0), neon);
+      sk.position.set(sd * 1.04, 0.33, 0.1); g.add(sk);
+    });
+    // neon hood spine + full-width front light bar
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 1.5), neon);
+    spine.position.set(0, 0.72, 2.15); spine.rotation.x = 0.24; g.add(spine);
+    const lbar = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.07, 0.06), neon);
+    lbar.position.set(0, 0.52, 2.98); g.add(lbar);
+    // rear deck + big GT wing with neon underside
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.9), bm); deck.position.set(0, 0.74, -1.9); g.add(deck);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.07, 0.55), bm); wing.position.set(0, 1.18, -2.3); g.add(wing);
+    const wne = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.035, 0.06), neon); wne.position.set(0, 1.13, -2.06); g.add(wne);
+    [-0.8, 0.8].forEach(x => {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.09), ink); st.position.set(x, 0.95, -2.3); g.add(st);
+    });
+    [-1.06, 1.06].forEach(x => {
+      const ep = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.55), ink); ep.position.set(x, 1.18, -2.3); g.add(ep);
+    });
+    // diffuser + quad exhausts + rear neon light bar
+    const dif = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.22, 0.3), ink); dif.position.set(0, 0.32, -2.32); g.add(dif);
+    [-0.6, -0.3, 0.3, 0.6].forEach(x => {
+      const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 8), ink);
+      ex.rotation.x = Math.PI / 2; ex.position.set(x, 0.42, -2.38); g.add(ex);
+    });
+    const rbar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 0.06), new THREE.MeshBasicMaterial({ color: 0xFF2D55 }));
+    rbar.position.set(0, 0.62, -2.32); g.add(rbar);
+
+    // wheels: dark + neon rim ring
+    const wheelG = new THREE.CylinderGeometry(0.52, 0.52, 0.42, 14);
+    const wm = new THREE.MeshStandardMaterial({ color: 0x14171F, flatShading: true, roughness: 0.85 });
+    const wheels = [], steerWheels = [];
+    [[-1.02, 1.5, true], [1.02, 1.5, true], [-1.02, -1.5, false], [1.02, -1.5, false]].forEach(p => {
+      const sg = new THREE.Group(); sg.position.set(p[0], 0.52, p[1]);
+      const sp = new THREE.Group(); sg.add(sp);
+      const w = new THREE.Mesh(wheelG, wm); w.rotation.z = Math.PI / 2; sp.add(w);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.045, 6, 18), neon);
+      ring.rotation.y = Math.PI / 2; sp.add(ring);
+      g.add(sg); wheels.push(sp);
+      if (p[2]) steerWheels.push(sg);
+    });
+
+    // cyan underglow + soft blob shadow
+    const ug = new THREE.Mesh(new THREE.CircleGeometry(2.5, 20),
+      new THREE.MeshBasicMaterial({ color: NEON, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ug.rotation.x = -Math.PI / 2; ug.scale.set(1, 1.35, 1); ug.position.y = 0.05; g.add(ug);
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16),
+      new THREE.MeshBasicMaterial({ color: 0x14171A, transparent: true, opacity: 0.22 }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.045 - 0.5; g.add(sh);
+    g.userData.shadow = sh;
+    g.userData.wheels = wheels;
+    g.userData.steerWheels = steerWheels;
+    return g;
+  }
+
   // ---------- Kerala-style number plate (white plate, black bold text) ----------
   function plateMesh(text, wide) {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
@@ -227,7 +312,8 @@
     tractor:    { file: CDN + 'car-kit/tractor.glb',         label: 'TRACTOR' },
     scooter:    { file: CDN + 'mini-skate/scooter.glb',      label: 'SCOOTER', bodyNames: ['scooter'], size: 3.6 },
     skateboard: { file: CDN + 'mini-skate/skateboard.glb',   label: 'SKATEBOARD', bodyNames: ['skateboard'], size: 3.4 },
-    bike:       { procedural: true,                            label: 'MOTORBIKE' }
+    bike:       { procedural: true,                            label: 'MOTORBIKE' },
+    vanta:      { procedural: true, hyper: true,               label: 'VANTA GT' }
   };
   const _templates = {};
   let _loaded = false;
@@ -290,6 +376,11 @@
 
   // cfg: { model, body, smoke }
   function makeModelCar(cfg) {
+    if (MODELS[cfg.model] && MODELS[cfg.model].hyper) {
+      const hg = makeHyper(cfg);
+      attachPlates(hg, (cfg.plate || '').trim().toUpperCase());
+      return hg;
+    }
     if (MODELS[cfg.model] && MODELS[cfg.model].procedural) {
       const bg = makeBike(cfg);
       attachPlates(bg, (cfg.plate || '').trim().toUpperCase(), false);
