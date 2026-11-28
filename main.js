@@ -506,6 +506,7 @@
     }
     world = FCG_buildWorld(scene, trackId);
     document.body.classList.toggle('night', world.id === 'night');
+    document.body.classList.toggle('desert', world.id === 'desert');
   }
 
   function beginRace(msg) {
