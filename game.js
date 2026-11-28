@@ -493,7 +493,8 @@
       let dy = wantYaw - p.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      const steer = Math.max(-1, Math.min(1, -dy * 2.5));
+      let steer = Math.max(-1, Math.min(1, -dy * 2.5));
+      if (this.test.shot === 'wallride' && p === this.me) steer = 1; // test hook: ride the right barrier
       // slow for curvature coming up
       const t0 = this.world.curve.getTangentAt(p.t), t1 = this.world.curve.getTangentAt((p.t + 0.035) % 1);
       const curveAmt = Math.abs(Math.atan2(t0.x * t1.z - t0.z * t1.x, t0.x * t1.x + t0.z * t1.z));
@@ -702,6 +703,11 @@
         this.smoke.emit(p.pos.x - fx * 2.2, p.pos.y + 0.35, p.pos.z - fz * 2.2, 0x7EC8FF, 0.5);
         this.smoke.emit(p.pos.x - fx * 1.9, p.pos.y + 0.3, p.pos.z - fz * 1.9, 0xFFB347, 0.4);
       }
+      if (p.carCfg && p.carCfg.model === 'vanta' && p.speed > 16 && Math.random() < 0.5) {
+        const fx2 = Math.sin(p.yaw), fz2 = Math.cos(p.yaw);
+        this.smoke.emit(p.pos.x - fx2 * 2.45 + fz2 * 0.45, p.pos.y + 0.4, p.pos.z - fz2 * 2.45 - fx2 * 0.45, 0xFF7A2A, 0.1, 0.3);
+        this.smoke.emit(p.pos.x - fx2 * 2.45 - fz2 * 0.45, p.pos.y + 0.4, p.pos.z - fz2 * 2.45 + fx2 * 0.45, Math.random() < 0.3 ? 0x4DF3FF : 0xFFB347, 0.1, 0.3);
+      }
       const k = 1 - Math.exp(-10 * dt);
       p.pos.x += (p.tx - p.pos.x) * k;
       p.pos.z += (p.tz - p.pos.z) * k;
@@ -744,6 +750,32 @@
       // grass + soft wall + road height
       const tr = this.world.tracker.track(p.pos, p.t);
       const hw = this.world.TRACK_W / 2;
+
+      // side barriers/walls: hard collision - no driving through
+      if (this.world.barrierAt) {
+        const bside = tr.lateral >= 0 ? 1 : -1;
+        const blat = this.world.barrierAt(tr.t, bside);
+        const CAR_HALF = 1.05;
+        if (blat != null && Math.abs(tr.lateral) > blat - CAR_HALF) {
+          const olat = Math.abs(tr.lateral) || 0.001;
+          const bnx = (p.pos.x - tr.x) / olat, bnz = (p.pos.z - tr.z) / olat;
+          p.pos.x = tr.x + bnx * (blat - CAR_HALF);
+          p.pos.z = tr.z + bnz * (blat - CAR_HALF);
+          const bdot = p.vx * bnx + p.vz * bnz;
+          if (bdot > 0) { p.vx -= bnx * bdot * 1.35; p.vz -= bnz * bdot * 1.35; }
+          p._wallCd = (p._wallCd || 0) - dt;
+          if (Math.random() < 0.35 && p.speed > 3) {
+            this.smoke.emit(p.pos.x + bnx * 1.15, p.pos.y + 0.35, p.pos.z + bnz * 1.15, Math.random() < 0.5 ? 0xFFD84D : 0xFFF6E0, 0.3, 0.22);
+          }
+          if (p._wallCd <= 0) {
+            p._wallCd = 0.35;
+            p.speed *= 0.75;
+            this.smoke.emit(p.pos.x + bnx * 1.15, p.pos.y + 0.5, p.pos.z + bnz * 1.15, 0xFFD84D, 0.9, 0.3);
+            this.smoke.emit(p.pos.x + bnx * 1.15, p.pos.y + 0.7, p.pos.z + bnz * 1.15, 0xFFFFFF, 0.7, 0.35);
+            if (p === this.me && window.FCG_sound && FCG_sound.wall) FCG_sound.wall();
+          }
+        }
+      }
       p.pos.y += (tr.y - p.pos.y) * Math.min(1, 14 * dt);
       const offRoad = Math.abs(tr.lateral) > hw + 0.7;
       if (p === this.me) this._offRoad = offRoad;
@@ -756,6 +788,12 @@
       if (nitro && Math.random() < 0.85) {
         this.smoke.emit(p.pos.x - fx * 2.3, p.pos.y + 0.35, p.pos.z - fz * 2.3, 0x7EC8FF, 0.55);
         this.smoke.emit(p.pos.x - fx * 2.0, p.pos.y + 0.3, p.pos.z - fz * 2.0, 0xFFB347, 0.45);
+      }
+      // VANTA GT: short exhaust fire trail at speed
+      if (p.carCfg && p.carCfg.model === 'vanta' && p.speed > 16 && Math.random() < 0.5) {
+        const lx = fz, lz = -fx;
+        this.smoke.emit(p.pos.x - fx * 2.45 + lx * 0.45, p.pos.y + 0.4, p.pos.z - fz * 2.45 + lz * 0.45, 0xFF7A2A, 0.1, 0.3);
+        this.smoke.emit(p.pos.x - fx * 2.45 - lx * 0.45, p.pos.y + 0.4, p.pos.z - fz * 2.45 - lz * 0.45, Math.random() < 0.3 ? 0x4DF3FF : 0xFFB347, 0.1, 0.3);
       }
       if (offRoad) {
         if (p.speed > GRASS_MAX) p.speed = Math.max(GRASS_MAX, p.speed - 60 * dt);
