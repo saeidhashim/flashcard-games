@@ -27,5 +27,5 @@
 
 ## Credits
 
-- 3D car models in `assets/` (sedan-sports, hatchback-sports, race, race-future): [Kenney Car Kit](https://kenney.nl/assets/car-kit), licensed [CC0](https://creativecommons.org/publicdomain/zero/1.0/) — free for personal and commercial use, no attribution required (credit given anyway).
+- 3D vehicle models (loaded from a public CDN mirror): cars from [Kenney Car Kit](https://kenney.nl/assets/car-kit) (sedan-sports, hatchback-sports, race, race-future, kart-oobi, firetruck, police, tractor), scooter and skateboard from [Kenney Mini Skate](https://kenney.nl/assets/mini-skate) — both licensed [CC0](https://creativecommons.org/publicdomain/zero/1.0/), free for personal and commercial use, no attribution required (credit given anyway).
 - 3D engine: [three.js](https://threejs.org/) (MIT). Networking: [PeerJS](https://peerjs.com/) (MIT) over the free PeerJS cloud relay.
