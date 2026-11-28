@@ -5,12 +5,81 @@
 (function () {
   const R = 60, TRACK_W = 11;
 
-  function buildWorld(scene) {
-    scene.fog = new THREE.Fog(0xC9A7E0, 110, 380);
-    scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x8a6fae, 0.9));
-    scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+  // ---------- the five circuits ----------
+  // ctrl points: [x, z] in units of R, y absolute elevation.
+  // mountains: [x, z, radius, height] in world units (skipped if on the road).
+  // obstacles: [t, lateralFraction] tire stacks parked ON the road.
+  const TRACKS = {
+    canyon: {
+      id: 'canyon', name: 'SUNSET CANYON', blurb: 'the classic climb',
+      fog: 0xC9A7E0, ground: 0x3ecf6e,
+      ctrl: [
+        [0.00, -1.30, 0], [0.90, -1.20, 0.4], [1.50, -0.70, 2.5], [1.55, 0.05, 5.5],
+        [1.10, 0.80, 9], [0.30, 1.20, 12], [-0.55, 1.00, 13], [-1.15, 0.45, 10],
+        [-1.30, -0.25, 6.5], [-0.95, -0.85, 3.5], [-0.45, -1.15, 1]],
+      mountains: [[9, 9, 52, 30], [-38, 44, 26, 16], [46, 48, 20, 12]]
+    },
+    twist: {
+      id: 'twist', name: 'MOUNTAIN TWIST', blurb: 'tight hairpins, high pass',
+      fog: 0xB8A9E8, ground: 0x46c46e,
+      ctrl: [
+        [0, -1.15, 0], [0.251, -1.124, 0.6], [0.496, -1.054, 1.6], [0.76, -0.979, 3],
+        [1.11, -0.918, 4.4], [1.485, -0.756, 6], [1.601, -0.41, 7.7], [1.417, -0.044, 9.3],
+        [1.212, 0.232, 10.8], [1.112, 0.482, 12.2], [1.094, 0.796, 13.5], [1.056, 1.201, 14.5],
+        [0.815, 1.486, 15.3], [0.42, 1.451, 15.8], [0.079, 1.278, 16], [-0.186, 1.164, 15.9],
+        [-0.437, 1.1, 15.6], [-0.73, 1.071, 14.9], [-1.12, 1.048, 14.1], [-1.464, 0.862, 12.9],
+        [-1.502, 0.485, 11.6], [-1.327, 0.123, 10.2], [-1.183, -0.152, 8.6], [-1.086, -0.394, 7],
+        [-0.97, -0.618, 5.3], [-0.811, -0.815, 3.8], [-0.614, -0.972, 2.3], [-0.387, -1.083, 1.1],
+        [-0.141, -1.141, 0.2]],
+      mountains: [[0, 40, 34, 24], [-55, -8, 24, 15], [58, 30, 22, 14]]
+    },
+    gauntlet: {
+      id: 'gauntlet', name: 'THE GAUNTLET', blurb: 'long & tricky',
+      fog: 0xA9B4E8, ground: 0x3ec76e,
+      ctrl: [
+        [0, -1.25, 0], [0.249, -1.228, 0.3], [0.499, -1.179, 0.7], [0.788, -1.152, 1.3],
+        [1.124, -1.092, 1.9], [1.319, -0.847, 2.7], [1.303, -0.507, 3.4], [1.292, -0.223, 4.1],
+        [1.398, 0.041, 4.9], [1.527, 0.356, 5.5], [1.425, 0.652, 6.2], [1.13, 0.823, 6.7],
+        [0.885, 0.967, 7.2], [0.721, 1.198, 7.6], [0.525, 1.477, 7.8], [0.221, 1.552, 8],
+        [-0.081, 1.394, 8], [-0.33, 1.248, 7.9], [-0.587, 1.189, 7.7], [-0.91, 1.176, 7.4],
+        [-1.211, 1.046, 6.9], [-1.296, 0.729, 6.4], [-1.262, 0.408, 5.8], [-1.283, 0.145, 5.2],
+        [-1.391, -0.122, 4.4], [-1.503, -0.445, 3.7], [-1.385, -0.734, 3], [-1.078, -0.886, 2.2],
+        [-0.808, -0.993, 1.6], [-0.582, -1.109, 0.9], [-0.349, -1.2, 0.4]],
+      mountains: [[-8, -60, 30, 20], [-60, 55, 26, 17], [65, 65, 24, 15]]
+    },
+    coaster: {
+      id: 'coaster', name: 'ROLLERCOASTER RIDGE', blurb: 'big ups & downs',
+      fog: 0xC2A3DC, ground: 0x3ecf6e,
+      ctrl: [
+        [0.00, -1.20, 0], [0.75, -1.15, 3], [1.35, -0.85, 7], [1.55, -0.30, 11],
+        [1.35, 0.30, 14], [0.85, 0.75, 15], [0.25, 1.05, 12], [-0.35, 1.15, 8],
+        [-0.90, 0.95, 4], [-1.25, 0.55, 1], [-1.30, -0.05, 0], [-1.05, -0.65, 1],
+        [-0.60, -1.05, 0]],
+      mountains: [[5, 5, 40, 26], [-52, -40, 24, 15], [58, 52, 22, 14]]
+    },
+    cones: {
+      id: 'cones', name: 'CONE ALLEY', blurb: 'dodge the tire stacks',
+      fog: 0xC9A7E0, ground: 0x41c86c,
+      ctrl: [
+        [0, -1.3, 0], [0.95, -1.18, 0.5], [1.45, -0.75, 1], [1.55, -0.25, 1.5],
+        [1.35, 0.35, 1.5], [0.95, 0.72, 1], [0.3, 1.12, 0.5], [-0.45, 1.18, 0],
+        [-1.15, 0.92, 0], [-1.5, 0.45, 0.5], [-1.42, -0.3, 1], [-1.05, -0.72, 0.5],
+        [-0.55, -1.05, 0.2]],
+      mountains: [[-4, -2, 30, 20], [-58, 48, 24, 15], [55, 55, 22, 13]],
+      obstacles: [[0.09, 0.3], [0.20, -0.35], [0.32, 0.05], [0.44, 0.35], [0.56, -0.3],
+                  [0.67, 0.25], [0.79, -0.25], [0.90, 0.3]]
+    }
+  };
+  window.FCG_TRACKS = Object.keys(TRACKS).map(k => ({ id: k, name: TRACKS[k].name, blurb: TRACKS[k].blurb }));
+
+  function buildWorld(scene, trackId) {
+    const def = TRACKS[trackId] || TRACKS.canyon;
+    const root = new THREE.Group(); scene.add(root);
+    scene.fog = new THREE.Fog(def.fog, 110, 380);
+    root.add(new THREE.HemisphereLight(0xcfe6ff, 0x8a6fae, 0.9));
+    root.add(new THREE.AmbientLight(0xffffff, 0.3));
     const sun = new THREE.DirectionalLight(0xfff0d0, 0.8);
-    sun.position.set(40, 55, -55); scene.add(sun);
+    sun.position.set(40, 55, -55); root.add(sun);
 
     const anim = []; // fns(dt, t)
 
@@ -30,7 +99,7 @@
       }
     });
     const sunSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, transparent: true, fog: false }));
-    sunSp.position.set(125, 48, -175); sunSp.scale.set(27, 27, 1); scene.add(sunSp);
+    sunSp.position.set(125, 48, -175); sunSp.scale.set(27, 27, 1); root.add(sunSp);
 
     (function stars() {
       const n = 500, pos = new Float32Array(n * 3);
@@ -41,7 +110,7 @@
         pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.9, sizeAttenuation: true, transparent: true, opacity: 0.75, fog: false })));
+      root.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.9, sizeAttenuation: true, transparent: true, opacity: 0.75, fog: false })));
     })();
 
     const glowTex = circleTexture(ctx => {
@@ -50,9 +119,9 @@
       ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
     });
     const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, fog: false, depthWrite: false }));
-    sunGlow.position.copy(sunSp.position); sunGlow.scale.set(140, 140, 1); scene.add(sunGlow);
+    sunGlow.position.copy(sunSp.position); sunGlow.scale.set(140, 140, 1); root.add(sunGlow);
 
-    // mountain ring
+    // mountain ring, snow on the tall peaks
     for (let i = 0; i < 14; i++) {
       const a = i / 14 * Math.PI * 2 + 0.2;
       const r = 215 + ((i * 37) % 60);
@@ -60,7 +129,13 @@
       const m = new THREE.Mesh(new THREE.ConeGeometry(h * 0.95, h, 5),
         new THREE.MeshStandardMaterial({ color: i % 2 ? 0x7B61B8 : 0x8F6FD1, flatShading: true, roughness: 1 }));
       m.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r);
-      m.rotation.y = i; scene.add(m);
+      m.rotation.y = i; root.add(m);
+      if (h > 36) {
+        const snow = new THREE.Mesh(new THREE.ConeGeometry(h * 0.30, h * 0.32, 5),
+          new THREE.MeshStandardMaterial({ color: 0xFFF3FA, flatShading: true, roughness: 1 }));
+        snow.position.set(Math.cos(a) * r, h - h * 0.16 - 2, Math.sin(a) * r);
+        snow.rotation.y = i; root.add(snow);
+      }
     }
 
     function lowCloud(x, y, z, s) {
@@ -70,26 +145,21 @@
         const b = new THREE.Mesh(new THREE.IcosahedronGeometry(p[3], 0), m);
         b.position.set(p[0], p[1], p[2]); b.scale.y = 0.55; g.add(b);
       });
-      g.position.set(x, y, z); g.scale.setScalar(s); scene.add(g);
-      const x0 = x;
-      anim.push((dt, t) => { g.position.x = x0 + Math.sin(t * 0.05 + x0) * 6; });
+      g.position.set(x, y, z); g.scale.setScalar(s); root.add(g);
+      const x0 = x, speed = 1.6 + (Math.abs(x0) % 3);
+      anim.push((dt, t) => { g.position.x = ((x0 + t * speed + 220) % 440) - 220; });
     }
     lowCloud(-70, 34, -145, 1.6); lowCloud(40, 44, -170, 2.1); lowCloud(-20, 52, -120, 1.1); lowCloud(110, 27, -105, 1.3);
+    lowCloud(-140, 40, -60, 1.8); lowCloud(90, 56, -140, 1.4); lowCloud(160, 38, -30, 1.7); lowCloud(-110, 48, 90, 1.5);
+    lowCloud(30, 42, 130, 1.9); lowCloud(140, 50, 100, 1.2);
 
     // ---------- ground ----------
     const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48),
-      new THREE.MeshStandardMaterial({ color: 0x3ecf6e, flatShading: true, roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; scene.add(ground);
+      new THREE.MeshStandardMaterial({ color: def.ground, flatShading: true, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; root.add(ground);
 
-    // ---------- track spline: mountain circuit with climb + descent ----------
-    // [x, z] in units of R, y absolute elevation. Start/finish straight in the
-    // south, climb up the east flank, summit pass in the north, switchback
-    // descent down the west side back to the line.
-    const ctrl = [
-      [0.00, -1.30, 0], [0.90, -1.20, 0.4], [1.50, -0.70, 2.5], [1.55, 0.05, 5.5],
-      [1.10, 0.80, 9], [0.30, 1.20, 12], [-0.55, 1.00, 13], [-1.15, 0.45, 10],
-      [-1.30, -0.25, 6.5], [-0.95, -0.85, 3.5], [-0.45, -1.15, 1]
-    ].map(p => new THREE.Vector3(p[0] * R, p[2], p[1] * R));
+    // ---------- track spline from the selected circuit ----------
+    const ctrl = def.ctrl.map(p => new THREE.Vector3(p[0] * R, p[2], p[1] * R));
     const curve = new THREE.CatmullRomCurve3(ctrl, true, 'catmullrom', 0.6);
     const TRACK_LEN = curve.getLength();
     // horizontal normal + slope for a curve sample
@@ -100,19 +170,22 @@
       return { p: p, tan: tan, nx: nx, nz: nz, yaw: Math.atan2(tan.x, tan.z), pitch: Math.atan2(tan.y, hl2) };
     }
 
-    // ---------- the mountain the track twists around ----------
+    // ---------- mountains the track twists around (per circuit) ----------
     (function () {
-      const rockM = new THREE.MeshStandardMaterial({ color: 0x8F7A9E, flatShading: true, roughness: 1 });
-      const rockM2 = new THREE.MeshStandardMaterial({ color: 0x7B6A94, flatShading: true, roughness: 1 });
+      const rockCols = [0x8F7A9E, 0x7B6A94];
       const snowM = new THREE.MeshStandardMaterial({ color: 0xFFF3FA, flatShading: true, roughness: 1 });
-      const big = new THREE.Mesh(new THREE.ConeGeometry(52, 30, 7), rockM);
-      big.position.set(9, 13, 9); big.rotation.y = 0.7; scene.add(big);
-      const snow = new THREE.Mesh(new THREE.ConeGeometry(14.5, 9.5, 7), snowM);
-      snow.position.set(9, 28 - 4.4, 9); snow.rotation.y = 0.7; scene.add(snow);
-      const m2 = new THREE.Mesh(new THREE.ConeGeometry(26, 16, 6), rockM2);
-      m2.position.set(-38, 6, 44); m2.rotation.y = 1.9; scene.add(m2);
-      const m3 = new THREE.Mesh(new THREE.ConeGeometry(20, 12, 6), rockM2);
-      m3.position.set(46, 4, 48); m3.rotation.y = 0.3; scene.add(m3);
+      (def.mountains || []).forEach((m, mi) => {
+        const mx = m[0], mz = m[1], mr = m[2], mh = m[3];
+        // never drop a mountain on the road
+        const clear = ctrl.every(p => Math.hypot(p.x - mx, p.z - mz) > mr * 0.75 + 16);
+        if (!clear) return;
+        const rock = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7),
+          new THREE.MeshStandardMaterial({ color: rockCols[mi % 2], flatShading: true, roughness: 1 }));
+        rock.position.set(mx, mh / 2 - 2, mz); rock.rotation.y = 0.7 + mi * 1.2; root.add(rock);
+        // snowy peak
+        const snow = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.30, mh * 0.34, 7), snowM);
+        snow.position.set(mx, mh - mh * 0.17 - 2, mz); snow.rotation.y = 0.7 + mi * 1.2; root.add(snow);
+      });
     })();
 
     // road ribbon + rocky embankment down to the ground
@@ -139,11 +212,11 @@
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx); g.computeVertexNormals();
-      scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3E4257, flatShading: true, roughness: 1, side: THREE.DoubleSide })));
+      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3E4257, flatShading: true, roughness: 1, side: THREE.DoubleSide })));
       const eg = new THREE.BufferGeometry();
       eg.setAttribute('position', new THREE.Float32BufferAttribute(epos, 3));
       eg.setIndex(eidx); eg.computeVertexNormals();
-      scene.add(new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ color: 0x8F7A66, flatShading: true, roughness: 1, side: THREE.DoubleSide })));
+      root.add(new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ color: 0x8F7A66, flatShading: true, roughness: 1, side: THREE.DoubleSide })));
     })();
 
     // kerbs: continuous red-white segments, no gaps, following the elevation
@@ -157,7 +230,7 @@
         const k = new THREE.Mesh(kerbG, (i % 2 === 0) ? kerbR : kerbW);
         k.position.set(p.x + f.nx * side * (TRACK_W / 2 + 0.55), p.y + 0.08, p.z + f.nz * side * (TRACK_W / 2 + 0.55));
         k.rotation.order = 'YXZ'; k.rotation.y = f.yaw; k.rotation.x = -f.pitch;
-        scene.add(k);
+        root.add(k);
       });
     }
 
@@ -176,7 +249,7 @@
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx); g.computeVertexNormals();
-      scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })));
+      root.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })));
     })();
 
     // center line: straight dashes, evenly spaced along the road
@@ -198,7 +271,7 @@
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx);
-      scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide })));
+      root.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide })));
     })();
 
     // checkered start line
@@ -213,7 +286,7 @@
     const startP = curve.getPointAt(0), startTan = curve.getTangentAt(0);
     const startLine = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_W, 2.6), new THREE.MeshBasicMaterial({ map: chkTex }));
     startLine.rotation.x = -Math.PI / 2; startLine.rotation.z = -Math.atan2(startTan.x, startTan.z);
-    startLine.position.set(startP.x, startP.y + 0.045, startP.z); scene.add(startLine);
+    startLine.position.set(startP.x, startP.y + 0.045, startP.z); root.add(startLine);
 
     // gantry
     (function () {
@@ -235,7 +308,7 @@
         new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
       ban.position.set(0, 7, 0.48); g.add(ban);
       const ban2 = ban.clone(); ban2.rotation.y = Math.PI; ban2.position.z = -0.48; g.add(ban2);
-      g.position.set(startP.x, startP.y, startP.z); g.rotation.y = yaw; scene.add(g);
+      g.position.set(startP.x, startP.y, startP.z); g.rotation.y = yaw; root.add(g);
     })();
 
     // ---------- flora & props ----------
@@ -253,12 +326,12 @@
         new THREE.MeshStandardMaterial({ color: 0x1E7A4C, flatShading: true })); c1.position.y = 3.0; g.add(c1);
       const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.4, 7),
         new THREE.MeshStandardMaterial({ color: 0x2E9E60, flatShading: true })); c2.position.y = 4.6; g.add(c2);
-      g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = x * 1.7; scene.add(g);
+      g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = x * 1.7; root.add(g);
     }
     function rock(x, z, s) {
       const r = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0),
         new THREE.MeshStandardMaterial({ color: 0xB9A9C9, flatShading: true }));
-      r.position.set(x, 0.5 * s, z); r.scale.set(s, s * 0.7, s); r.rotation.y = x; scene.add(r);
+      r.position.set(x, 0.5 * s, z); r.scale.set(s, s * 0.7, s); r.rotation.y = x; root.add(r);
     }
     [[-39, -124, 1.4], [36, -115, 1.1], [124, -52, 1.5], [104, 72, 1.2], [26, 104, 1.6], [-78, 98, 1.1], [-124, 26, 1.4], [-104, -65, 1.0], [0, -39, 0.9], [16, 36, 0.8], [-31, 13, 1.0], [72, -13, 1.2], [-59, -20, 0.9]]
       .forEach(p => { if (farFromTrack(p[0], p[1], TRACK_W / 2 + 5)) pine(p[0], p[1], p[2]); });
@@ -301,7 +374,7 @@
       post.position.y = 0.5; g.add(post);
       g.position.set(f.p.x + f.nx * side * (TRACK_W / 2 + 2.6), f.p.y, f.p.z + f.nz * side * (TRACK_W / 2 + 2.6));
       g.rotation.y = f.yaw + Math.PI / 2;
-      scene.add(g);
+      root.add(g);
     }
     [[0.13, -1], [0.22, 1], [0.34, -1], [0.44, 1], [0.53, -1], [0.63, 1], [0.74, -1], [0.85, 1], [0.95, -1]]
       .forEach(c => chevron(c[0], c[1]));
@@ -312,14 +385,22 @@
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (farFromTrack(x, z, TRACK_W / 2 + 6)) pine(x, z, 1.3 + (i % 3) * 0.35);
     }
-    // rolling hills
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2 + 0.4, r = 91 + ((i * 41) % 46);
+    // rolling hills, two rings so the horizon has depth
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2 + 0.4, r = 91 + ((i * 41) % 46);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (!farFromTrack(x, z, TRACK_W / 2 + 10)) continue;
       const h = new THREE.Mesh(new THREE.SphereGeometry(15 + (i % 3) * 6, 8, 6),
         new THREE.MeshStandardMaterial({ color: i % 2 ? 0x35bd66 : 0x49d77c, flatShading: true }));
-      h.position.set(x, -5, z); h.scale.y = 0.45; scene.add(h);
+      h.position.set(x, -5, z); h.scale.y = 0.45; root.add(h);
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2 + 0.9, r = 160 + ((i * 29) % 40);
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (!farFromTrack(x, z, TRACK_W / 2 + 10)) continue;
+      const h = new THREE.Mesh(new THREE.SphereGeometry(26 + (i % 3) * 9, 8, 6),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x3ecf6e : 0x57dc86, flatShading: true }));
+      h.position.set(x, -7, z); h.scale.y = 0.5; root.add(h);
     }
 
     // white picket fences
@@ -334,7 +415,7 @@
       const postM = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
       for (let i = 0; i < posts.length; i++) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 0.14), postM);
-        post.position.set(posts[i].x, posts[i].y + 0.5, posts[i].z); scene.add(post);
+        post.position.set(posts[i].x, posts[i].y + 0.5, posts[i].z); root.add(post);
         if (i > 0) {
           const a = posts[i - 1], b = posts[i];
           const len = a.distanceTo(b);
@@ -345,7 +426,7 @@
             const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, len), postM);
             rail.position.set(mid.x, mid.y + h, mid.z);
             rail.rotation.order = 'YXZ'; rail.rotation.y = yaw; rail.rotation.x = -pitch;
-            scene.add(rail);
+            root.add(rail);
           });
         }
       }
@@ -357,7 +438,7 @@
     function skid(x, y, z, yaw, len, w) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w || 0.34, len),
         new THREE.MeshBasicMaterial({ color: 0x14171A, transparent: true, opacity: 0.3 }));
-      m.rotation.x = -Math.PI / 2; m.rotation.z = yaw; m.position.set(x, y + 0.028, z); scene.add(m);
+      m.rotation.x = -Math.PI / 2; m.rotation.z = yaw; m.position.set(x, y + 0.028, z); root.add(m);
     }
     [0.22, 0.5, 0.78].forEach(t => {
       const f = frameAt(t);
@@ -375,7 +456,7 @@
       const p = new THREE.Mesh(new THREE.CircleGeometry(3 + Math.random() * 8, 8),
         new THREE.MeshStandardMaterial({ color: patchCols[i % 3], flatShading: true, roughness: 1 }));
       p.rotation.x = -Math.PI / 2; p.rotation.z = Math.random() * 3; p.position.set(x, 0.005, z);
-      scene.add(p);
+      root.add(p);
     }
     // flowers
     const flowerCols = [0xFF9DB8, 0xFFE08A, 0xffffff, 0x9BD8FF];
@@ -385,7 +466,7 @@
       if (!farFromTrack(x, z, TRACK_W / 2 + 2.5)) continue;
       const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16 + Math.random() * 0.08, 0),
         new THREE.MeshStandardMaterial({ color: flowerCols[i % 4], flatShading: true }));
-      f.position.set(x, 0.14, z); scene.add(f);
+      f.position.set(x, 0.14, z); root.add(f);
     }
     // bushes
     for (let i = 0; i < 32; i++) {
@@ -396,7 +477,7 @@
       if (!farFromTrack(x, z, TRACK_W / 2 + 2)) continue;
       const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 + Math.random() * 0.8, 0),
         new THREE.MeshStandardMaterial({ color: i % 2 ? 0x2FD67B : 0x3bbf6e, flatShading: true }));
-      b.position.set(x, 0.55, z); b.scale.y = 0.75; scene.add(b);
+      b.position.set(x, 0.55, z); b.scale.y = 0.75; root.add(b);
     }
     // tire stacks
     function tireStack(x, y, z) {
@@ -404,13 +485,29 @@
       for (let i = 0; i < 3; i++) {
         const t = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.5, 10),
           new THREE.MeshStandardMaterial({ color: cols[i], flatShading: true }));
-        t.position.set(x, y + 0.25 + i * 0.5, z); scene.add(t);
+        t.position.set(x, y + 0.25 + i * 0.5, z); root.add(t);
       }
     }
-    [0.16, 0.38, 0.6, 0.83].forEach(t => {
+    [0.10, 0.16, 0.27, 0.38, 0.49, 0.6, 0.71, 0.83, 0.94].forEach((t, i) => {
       const f = frameAt(t);
-      tireStack(f.p.x + f.nx * (TRACK_W / 2 + 3), f.p.y, f.p.z + f.nz * (TRACK_W / 2 + 3));
-      tireStack(f.p.x - f.nx * (TRACK_W / 2 + 3), f.p.y, f.p.z - f.nz * (TRACK_W / 2 + 3));
+      const side = i % 2 ? 1 : -1;
+      tireStack(f.p.x + f.nx * side * (TRACK_W / 2 + 3), f.p.y, f.p.z + f.nz * side * (TRACK_W / 2 + 3));
+      if (i % 3 === 0) tireStack(f.p.x - f.nx * side * (TRACK_W / 2 + 3), f.p.y, f.p.z - f.nz * side * (TRACK_W / 2 + 3));
+    });
+
+    // obstacles parked ON the road (CONE ALLEY): chunky tire stacks with collision
+    const obstacles = [];
+    (def.obstacles || []).forEach(ob => {
+      const f = frameAt(ob[0]);
+      const lat = ob[1] * (TRACK_W / 2 - 1.3);
+      const x = f.p.x + f.nx * lat, z = f.p.z + f.nz * lat;
+      const cols = [0xFF5A6E, 0xffffff, 0x14171A];
+      for (let i = 0; i < 4; i++) {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.55, 10),
+          new THREE.MeshStandardMaterial({ color: cols[i % 3], flatShading: true }));
+        t.position.set(x, f.p.y + 0.28 + i * 0.55, z); root.add(t);
+      }
+      obstacles.push({ x: x, z: z, r: 1.35 });
     });
     // flag poles
     function flagPole(x, y0, z, col) {
@@ -424,7 +521,7 @@
       fg.setIndex([0, 1, 2]); fg.computeVertexNormals();
       const f = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: col, flatShading: true, side: THREE.DoubleSide }));
       f.position.y = 6.4; g.add(f);
-      g.position.set(x, 0, z); scene.add(g);
+      g.position.set(x, 0, z); root.add(g);
       anim.push((dt, t) => { f.rotation.y = Math.sin(t * 2 + x) * 0.25; });
     }
     const flagCols = [0xFF5A6E, 0xFFE08A, 0x5EE6AC, 0x9BD8FF];
@@ -433,34 +530,6 @@
       flagPole(f.p.x + f.nx * (TRACK_W / 2 + 2.2), f.p.y, f.p.z + f.nz * (TRACK_W / 2 + 2.2), flagCols[i % 4]);
       flagPole(f.p.x - f.nx * (TRACK_W / 2 + 2.2), f.p.y, f.p.z - f.nz * (TRACK_W / 2 + 2.2), flagCols[(i + 2) % 4]);
     });
-
-    // billboards
-    function billboard(x, y0, z, yaw, text, bg) {
-      const g = new THREE.Group();
-      const poleM = new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true });
-      [-2.2, 2.2].forEach(px => {
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 4.6, 6), poleM);
-        p.position.set(px, 2.3, 0); g.add(p);
-      });
-      const cv = document.createElement('canvas'); cv.width = 640; cv.height = 288;
-      const ctx = cv.getContext('2d');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, 640, 288);
-      ctx.lineWidth = 18; ctx.strokeStyle = '#14171A'; ctx.strokeRect(9, 9, 622, 270);
-      ctx.font = '96px "Archivo Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#14171A'; ctx.fillText(text, 320, 152);
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.88), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
-      pl.position.set(0, 4.4, 0.05); g.add(pl);
-      const pl2 = pl.clone(); pl2.rotation.y = Math.PI; pl2.position.z = -0.05; g.add(pl2);
-      g.position.set(x, y0, z); g.rotation.y = yaw; scene.add(g);
-    }
-    (function () {
-      const spots = [[0.24, 1, 'GO GO GO!', '#FFE08A'], [0.47, -1, '6 × 7 = ?', '#9BD8FF'], [0.72, 1, 'FLASHCARD GP', '#FF9DB8'], [0.9, -1, 'ANSWER FAST!', '#5EE6AC']];
-      spots.forEach(sp => {
-        const f = frameAt(sp[0]);
-        billboard(f.p.x + f.nx * sp[1] * (TRACK_W / 2 + 6), f.p.y, f.p.z + f.nz * sp[1] * (TRACK_W / 2 + 6),
-          f.yaw + sp[1] * Math.PI / 2, sp[2], sp[3]);
-      });
-    })();
 
     // spectator stand
     (function () {
@@ -498,7 +567,7 @@
       }
       g.position.set(ox, 0, oz);
       g.rotation.y = Math.atan2(tan.x, tan.z) + Math.PI / 2;
-      scene.add(g);
+      root.add(g);
     })();
 
     // floating balloons
@@ -510,10 +579,10 @@
       const y = 9 + (i % 4) * 2.5;
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.85 + (i % 2) * 0.15, 10, 10),
         new THREE.MeshStandardMaterial({ color: balloonCols[i % 6], flatShading: true }));
-      b.position.set(x, y, z); b.scale.y = 1.15; scene.add(b);
+      b.position.set(x, y, z); b.scale.y = 1.15; root.add(b);
       const str = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 5, 4),
         new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
-      str.position.set(x, y - 3, z); scene.add(str);
+      str.position.set(x, y - 3, z); root.add(str);
       const y0 = y, ph = i * 1.3;
       anim.push((dt, tt) => {
         b.position.y = y0 + Math.sin(tt * 0.8 + ph) * 0.6;
@@ -528,7 +597,7 @@
       const poleM = new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true });
       [-hl, hl].forEach(off => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 7.4, 6), poleM);
-        pole.position.set(p.x + nx * off, p.y + 3.7, p.z + nz * off); scene.add(pole);
+        pole.position.set(p.x + nx * off, p.y + 3.7, p.z + nz * off); root.add(pole);
       });
       const cols = [0xFF5A6E, 0xFFE08A, 0x5EE6AC, 0x9BD8FF, 0xFF9DB8];
       for (let i = 0; i < 11; i++) {
@@ -540,7 +609,7 @@
         fg.setAttribute('position', new THREE.Float32BufferAttribute([-0.45, 0, 0, 0.45, 0, 0, 0, -1.0, 0], 3));
         fg.setIndex([0, 1, 2]); fg.computeVertexNormals();
         const f = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: cols[i % 5], flatShading: true, side: THREE.DoubleSide }));
-        f.position.set(x, y, z); f.rotation.y = Math.atan2(nx, nz); scene.add(f);
+        f.position.set(x, y, z); f.rotation.y = Math.atan2(nx, nz); root.add(f);
       }
     })();
 
@@ -554,7 +623,7 @@
         const m = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: cols[i % 6], side: THREE.DoubleSide }));
         m.position.set(p.x + (Math.random() - 0.5) * 40, 1.5 + Math.random() * 10, p.z + (Math.random() - 0.5) * 40);
         m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-        scene.add(m); pieces.push(m);
+        root.add(m); pieces.push(m);
       }
       anim.push((dt, t) => {
         pieces.forEach((m, i) => {
@@ -600,7 +669,7 @@
       });
       g.position.set(cx, 0, cz);
       g.rotation.y = Math.atan2(tan.x, tan.z);
-      scene.add(g);
+      root.add(g);
     })();
 
     // ---------- progress tracker ----------
@@ -653,9 +722,13 @@
     };
 
     return {
+      id: def.id,
+      name: def.name,
       curve: curve,
       TRACK_W: TRACK_W,
       tracker: tracker,
+      obstacles: obstacles,
+      group: root,
       tick: function (dt, t) { anim.forEach(f => f(dt, t)); }
     };
   }
