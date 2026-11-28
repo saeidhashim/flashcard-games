@@ -151,6 +151,7 @@
   let _loaded = false;
   function loadModels(done) {
     if (_loaded) { done && done(); return; }
+    if (typeof THREE.GLTFLoader !== 'function') { _loaded = true; done && done(); return; } // loader script missing: wedge fallback
     const keys = Object.keys(MODELS);
     let left = keys.length;
     const fin = () => { if (--left === 0) { _loaded = true; done && done(); } };
