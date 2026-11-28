@@ -25,8 +25,15 @@
       this.mcq = null; // { q, cooldownUntil, answered }
       this.smoke = new FCG_car.Smoke(o.scene, 60);
       this.keys = {};
-      this.touch = { steer: 0, up: false, down: false, hb: false };
+      this.touch = { steer: 0, up: false, down: false, hb: false, nitro: false };
       this._wireTouch();
+      this.nitro = { left: 0, cd: 0 };
+      this._nitroHeld = false;
+      this._blasts = [];
+      this._camJolt = 0;
+      this.mines = [];
+      this.seed = (o.seed || 1) >>> 0;
+      this._buildMines();
       this.posTick = 0;
       this.elapsed = 0;
       this.streak = 0;            // consecutive first-try correct answers
@@ -51,11 +58,13 @@
           group: car, gridIndex: i,
           pos: new THREE.Vector3(), yaw: 0, speed: 0, vx: 0, vz: 0,
           t: 0, prevT: 0, lap: -1, finished: false, finishTime: 0,
-          tx: 0, tz: 0, ty: 0, tyaw: 0, tspeed: 0, hasRemote: false,
+          tx: 0, tz: 0, ty: 0, tyaw: 0, tspeed: 0, hasRemote: false, startBoost: 0,
           aiPace: p.kind === 'ai' ? 0.82 + (i % 3) * 0.07 : 1.0, aiWait: 0, aiLane: p.kind === 'ai' ? (i % 2 === 0 ? 1.5 : -1.5) : 0
         };
         // grid: two columns behind the line
         const row = Math.floor(i / 2), col = i % 2;
+        // even-the-start: back rows get a small opening boost, one beat per row back
+        pl.startBoost = row * 1.5;
         const gt = ((0.982 - row * 0.011) + 1) % 1;
         const lane = (col === 0 ? 1.7 : -1.7);
         const gp = this.world.curve.getPointAt(gt), gtan = this.world.curve.getTangentAt(gt);
@@ -201,12 +210,14 @@
       if (!p || p.kind !== 'remote') return;
       p.tx = s.x; p.tz = s.z; p.ty = s.y || 0; p.tyaw = s.yaw; p.tspeed = s.v || 0;
       p.t = s.t; p.lap = s.lap; p.finished = !!s.f; p.finishTime = s.time || 0;
+      p.nitroOn = !!s.nb; p.bl = s.bl || 0;
       p.hasRemote = true;
     }
     localState() {
       const m = this.me;
       return { x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), y: +m.pos.y.toFixed(2), yaw: +m.yaw.toFixed(3),
-               v: +m.speed.toFixed(1), t: +m.t.toFixed(4), lap: m.lap, f: m.finished, time: +m.finishTime.toFixed(2) };
+               v: +m.speed.toFixed(1), t: +m.t.toFixed(4), lap: m.lap, f: m.finished, time: +m.finishTime.toFixed(2),
+               nb: (this.nitro.left > 0 ? 1 : 0), bl: m.blastN || 0 };
     }
     standings() {
       return this.players.slice().sort((a, b) => {
@@ -242,6 +253,14 @@
       const running = this.phase === 'running';
       if (running) this.raceTime += dt;
 
+      if (this.nitro.left > 0) {
+        this.nitro.left = Math.max(0, this.nitro.left - dt);
+        if (this.nitro.left === 0) this.nitro.cd = 5;
+      } else if (this.nitro.cd > 0) this.nitro.cd = Math.max(0, this.nitro.cd - dt);
+      this._nitroHud();
+      this._tickBlasts(dt);
+      if (this._camJolt > 0) this._camJolt = Math.max(0, this._camJolt - dt * 1.6);
+
       this.players.forEach(p => {
         if (p.kind === 'remote') this._updateRemote(p, dt);
         else if (p.kind === 'ai' || (p === this.me && this.test.auto) || (p === this.me && p.finished)) this._updateAi(p, dt, running);
@@ -255,6 +274,7 @@
         p.group.position.copy(p.pos);
         p.group.rotation.y = p.yaw;
         p.group.rotation.x = -pitch * Math.min(1, Math.abs(p.speed) / 6 + 0.4);
+        if (running && p.kind !== 'remote') this._mineCheck(p);
       });
 
       // MCQ state machine (loop-driven so tests can step deterministically)
@@ -356,6 +376,10 @@
           this.camera.position.x += (Math.random() - 0.5) * 0.09;
           this.camera.position.y += (Math.random() - 0.5) * 0.07;
         }
+        if (this._camJolt > 0) {
+          this.camera.position.x += (Math.random() - 0.5) * 0.5 * this._camJolt;
+          this.camera.position.y += (Math.random() - 0.5) * 0.4 * this._camJolt;
+        }
         // engine + screech follow the local car
         if (window.FCG_sound) {
           const driftAmt = Math.max(0, (slipNow - 0.2) * 2.4) * Math.min(1, vl / 14);
@@ -393,6 +417,8 @@
       if (this._fx && !this._fxFired && this.phase === 'running' && this.elapsed > 8.2) {
         this._fxFired = true;
         if (this._fx === 'boost') { this.me.boost = 6; this._banner('BOOST!', 'small'); if (window.FCG_sound) FCG_sound.boost(); }
+        if (this._fx === 'nitro') { this.nitro.left = 6; this._banner('NITRO!', 'small'); }
+        if (this._fx === 'nitrocd') { this.nitro.cd = 3.6; }
         if (this._fx === 'finallap') this._banner('FINAL LAP!', 'big');
         if (this._fx === 'streak') this._banner('STREAK x3!', 'small');
       }
@@ -429,20 +455,29 @@
         el.addEventListener('pointerdown', e => { t[flag] = true; try { el.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); });
         ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, () => { t[flag] = false; }));
       };
-      pedal('btnGas', 'up'); pedal('btnBrake', 'down'); pedal('btnDrift', 'hb');
+      pedal('btnGas', 'up'); pedal('btnBrake', 'down'); pedal('btnDrift', 'hb'); pedal('btnNitro', 'nitro');
     }
 
     _updateLocal(p, dt, running) {
+      if (p.stuck > 0) { p.stuck -= dt; p.speed = 0; p.vx = p.vz = 0; if (Math.random() < 0.25) this.smoke.emit(p.pos.x, p.pos.y + 0.9, p.pos.z, 0x555555, 0.55); return; }
       if (!running || this.frozen || p.finished) { p.speed *= (1 - 2 * dt); return; }
       const k = this.keys, t = this.touch || { steer: 0 };
       const up = k['w'] || k['arrowup'] || t.up, down = k['s'] || k['arrowdown'] || t.down, hb = !!k[' '] || t.hb;
       const left = k['a'] || k['arrowleft'], right = k['d'] || k['arrowright'];
       let steer = (left ? -1 : 0) + (right ? 1 : 0);
       if (t.steer) steer = t.steer;
+      const nk = !!(k['shift'] || k['n'] || t.nitro);
+      if (nk && !this._nitroHeld && this.nitro.cd <= 0 && this.nitro.left <= 0) {
+        this.nitro.left = 2;
+        this._banner('NITRO!', 'small');
+        if (window.FCG_sound) FCG_sound.boost();
+      }
+      this._nitroHeld = nk;
       this._drive(p, dt, up, down, steer, hb);
     }
 
     _updateAi(p, dt, running) {
+      if (p.stuck > 0) { p.stuck -= dt; p.speed = 0; p.vx = p.vz = 0; return; }
       if (!running || this.frozen && p === this.me) return;
       if (p.aiWait > 0) { p.aiWait -= dt; p.speed *= (1 - 3 * dt); this._roll(p, dt); return; }
       // follow the spline a bit ahead, in our lane
@@ -478,8 +513,174 @@
       }
     }
 
+    // ---------- mines ----------
+    _minePositions() {
+      // deterministic from track + race seed: same mines for every player
+      let h = 2166136261;
+        const str = (this.world.id || 'track') + ':' + this.seed;
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      let a = h >>> 0;
+      const rnd = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      if (this.test.shot === 'minehit' || this.test.shot === 'minefree' || this.test.minevid) {
+        // test layout: one guaranteed mine in the auto-driver's lane on the first straight
+        return [[0.055, 0], [0.3, -1.8], [0.55, 1.9], [0.8, -1.2]];
+      }
+      const N = 7, out = [];
+      for (let i = 0; i < N; i++) {
+        const t = 0.07 + ((i + 0.15 + rnd() * 0.7) / N) * 0.86;
+        const lane = (rnd() < 0.5 ? -1 : 1) * (1.2 + rnd() * 1.4); // middle of one lane
+        out.push([t, lane]);
+      }
+      return out;
+    }
+
+    _buildMines() {
+      if (!this.world || !this.world.curve) return;
+      const W = this.world.TRACK_W / 2;
+      this._minePositions().forEach(([t, lat]) => {
+        if (Math.abs(lat) > W - 0.9) return;
+        const p = this.world.curve.getPointAt(t), tan = this.world.curve.getTangentAt(t);
+        const nx = -tan.z, nz = tan.x;
+        const x = p.x + nx * lat, z = p.z + nz * lat;
+        const g = new THREE.Group();
+        const disc = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.62, 0.72, 0.22, 10),
+          new THREE.MeshStandardMaterial({ color: 0x2A2D34, flatShading: true }));
+        disc.position.y = 0.11; g.add(disc);
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 8, 6),
+          new THREE.MeshStandardMaterial({ color: 0xE23B3B, flatShading: true }));
+        dome.position.y = 0.28; g.add(dome);
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.62, 0.045, 6, 14),
+          new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true }));
+        ring.rotation.x = Math.PI / 2; ring.position.y = 0.2; g.add(ring);
+        const tr = this.world.tracker.track(new THREE.Vector3(x, p.y, z), t);
+        g.position.set(x, tr.y, z);
+        this.scene.add(g);
+        this.mines.push({ x: x, y: tr.y, z: z, mesh: g, gone: false });
+      });
+    }
+
+    _mineCheck(p) {
+      if (p.stuck > 0 || p.finished || !this.mines.length) return;
+      if (!p.mineSet) p.mineSet = new Set();
+      for (let i = 0; i < this.mines.length; i++) {
+        const m = this.mines[i];
+        if (m.gone || p.mineSet.has(i)) continue;
+        const dx = p.pos.x - m.x, dz = p.pos.z - m.z;
+        if (dx * dx + dz * dz < 1.25) { this._mineHit(p, m, i); break; }
+      }
+    }
+
+    _mineHit(p, m, i) {
+      p.mineSet.add(i);
+      m.gone = true; m.mesh.visible = false;
+      p.stuck = 2; p.speed = 0; p.vx = 0; p.vz = 0;
+      p.blastN = (p.blastN || 0) + 1;
+      this._blast(m.x, m.y + 0.2, m.z);
+      this._crack(p);
+      if (p === this.me) {
+        this._banner('MINE HIT!', 'small');
+        this._camJolt = 0.8;
+        if (window.FCG_sound) FCG_sound.blast();
+      }
+    }
+
+    _blast(x, y, z) {
+      const flash = new THREE.Mesh(
+        new THREE.SphereGeometry(0.6, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xFFD23B, transparent: true, opacity: 0.95 }));
+      flash.position.set(x, y + 1.0, z);
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.34, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xFF6B2C, transparent: true, opacity: 0.95 }));
+      core.position.set(x, y + 0.8, z);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.5, 0.12, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0xFFE9A8, transparent: true, opacity: 0.8 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(x, y + 0.35, z);
+      this.scene.add(flash); this.scene.add(core); this.scene.add(ring);
+      this._blasts.push({ flash: flash, core: core, ring: ring, age: 0 });
+      for (let i = 0; i < 7; i++) this.smoke.emit(x, y + 0.5, z, i < 3 ? 0xFF8A3C : 0x4A4A4A, 1.1);
+    }
+
+    _tickBlasts(dt) {
+      for (let i = this._blasts.length - 1; i >= 0; i--) {
+        const b = this._blasts[i];
+        b.age += dt;
+        const k = b.age / 0.7;
+        if (k >= 1) {
+          this.scene.remove(b.flash); this.scene.remove(b.core); this.scene.remove(b.ring);
+          b.flash.geometry.dispose(); b.core.geometry.dispose(); b.ring.geometry.dispose();
+          this._blasts.splice(i, 1);
+          continue;
+        }
+        b.flash.scale.setScalar(0.8 + k * 5.0);
+        b.flash.material.opacity = Math.min(1, 1.15 * (1 - k * 0.75));
+        b.core.scale.setScalar(0.4 + k * 2.6);
+        b.core.material.opacity = 0.95 * (1 - k * 0.8);
+        b.ring.scale.setScalar(0.4 + k * 7);
+        b.ring.material.opacity = 0.8 * (1 - k);
+      }
+    }
+
+    _crack(p) {
+      if (p.cracked) return;
+      p.cracked = true;
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 128;
+      const cx = cv.getContext('2d');
+      cx.strokeStyle = 'rgba(20,23,26,0.9)';
+      cx.lineWidth = 3;
+      const jag = (x0, y0, x1, y1, n) => {
+        cx.beginPath(); cx.moveTo(x0, y0);
+        for (let i = 1; i <= n; i++) {
+          const t = i / n;
+          cx.lineTo(x0 + (x1 - x0) * t + (Math.random() - 0.5) * 18, y0 + (y1 - y0) * t + (Math.random() - 0.5) * 18);
+        }
+        cx.stroke();
+      };
+      jag(64, 10, 64, 118, 6); jag(64, 50, 14, 90, 4); jag(64, 50, 114, 90, 4); jag(64, 30, 30, 8, 3); jag(64, 80, 100, 120, 3);
+      const tex = new THREE.CanvasTexture(cv);
+      const pl = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 1.5),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      pl.rotation.x = -Math.PI / 2 + 0.12;
+      pl.position.set(0, 1.02, 0.9);
+      p.group.add(pl);
+    }
+
+    _nitroHud() {
+      const el = this._el('nitroPill');
+      const btn = this._el('btnNitro');
+      if (this.nitro.left > 0) {
+        if (el) { el.textContent = 'NITRO!!'; el.className = 'on'; }
+        if (btn) { btn.textContent = 'NITRO!'; btn.classList.remove('cd'); }
+      } else if (this.nitro.cd > 0) {
+        const s = Math.ceil(this.nitro.cd) + 's';
+        if (el) { el.textContent = 'NITRO · ' + s; el.className = 'cd'; }
+        if (btn) { btn.textContent = s; btn.classList.add('cd'); }
+      } else {
+        if (el) { el.textContent = 'NITRO READY · SHIFT'; el.className = ''; }
+        if (btn) { btn.textContent = 'NITRO'; btn.classList.remove('cd'); }
+      }
+    }
+
     _updateRemote(p, dt) {
       if (!p.hasRemote) return;
+      if (p.blSeen == null) p.blSeen = 0;
+      if ((p.bl || 0) > p.blSeen) {
+        p.blSeen = p.bl;
+        this._blast(p.pos.x, p.pos.y + 0.2, p.pos.z);
+        this._crack(p);
+      }
+      if (p.nitroOn && Math.random() < 0.55) {
+        const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+        this.smoke.emit(p.pos.x - fx * 2.2, p.pos.y + 0.35, p.pos.z - fz * 2.2, 0x7EC8FF, 0.5);
+        this.smoke.emit(p.pos.x - fx * 1.9, p.pos.y + 0.3, p.pos.z - fz * 1.9, 0xFFB347, 0.4);
+      }
       const k = 1 - Math.exp(-10 * dt);
       p.pos.x += (p.tx - p.pos.x) * k;
       p.pos.z += (p.tz - p.pos.z) * k;
@@ -496,9 +697,13 @@
     _drive(p, dt, up, down, steer, hb) {
       if (p.boost == null) p.boost = 0;
       if (p.boost > 0) p.boost -= dt;
-      const boosting = p.boost > 0;
-      const maxF = boosting ? MAXF * 1.32 : MAXF;
-      const acc = boosting ? ACC * 1.8 : ACC * (1.35 - 0.35 * Math.min(1, p.speed / MAXF));
+      const nitro = p === this.me && this.nitro && this.nitro.left > 0;
+      const boosting = p.boost > 0 || nitro;
+      if (p.startBoost == null) p.startBoost = 0;
+      if (p.startBoost > 0) p.startBoost -= dt;
+      const sb = p.startBoost > 0 ? 1 : 0; // subtle opening rubber-band for back rows
+      const maxF = nitro ? MAXF * 1.5 : (boosting ? MAXF * 1.32 : MAXF * (1 + 0.1 * sb));
+      const acc = nitro ? ACC * 2.3 : (boosting ? ACC * 1.8 : ACC * (1.35 - 0.35 * Math.min(1, p.speed / MAXF)) * (1 + 0.5 * sb));
       if (up || boosting) p.speed += acc * dt * Math.max(0, 1 - p.speed / maxF);
       else if (down) {
         if (p.speed > 0.5) p.speed -= BRK * dt;
@@ -526,6 +731,10 @@
       }
       if (boosting && Math.random() < 0.45) {
         this.smoke.emit(p.pos.x - fx * 2.1, p.pos.y + 0.4, p.pos.z - fz * 2.1, p.carCfg.smoke || 0xffffff, 0.65);
+      }
+      if (nitro && Math.random() < 0.85) {
+        this.smoke.emit(p.pos.x - fx * 2.3, p.pos.y + 0.35, p.pos.z - fz * 2.3, 0x7EC8FF, 0.55);
+        this.smoke.emit(p.pos.x - fx * 2.0, p.pos.y + 0.3, p.pos.z - fz * 2.0, 0xFFB347, 0.45);
       }
       if (offRoad) {
         if (p.speed > GRASS_MAX) p.speed = Math.max(GRASS_MAX, p.speed - 60 * dt);
