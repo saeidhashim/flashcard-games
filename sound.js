@@ -123,6 +123,7 @@
     },
     wrong: () => tone(150, 0.32, 'sawtooth', 0.26, 0, 82),
     boost: () => noiseBurst(0.55, 0.4, 300, 2600),
+    blast: () => { noiseBurst(0.5, 0.55, 160, 45); tone(72, 0.55, 'sine', 0.5, 0, 30); noiseBurst(0.9, 0.2, 900, 120); },
     lap: () => { tone(587, 0.1, 'square', 0.2); tone(880, 0.18, 'square', 0.2, 0.08); },
     overtake: () => tone(740, 0.09, 'triangle', 0.18),
     fanfare: () => {
