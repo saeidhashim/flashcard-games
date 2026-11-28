@@ -170,11 +170,12 @@
         if (!this.mcq.tried) { this.firstTry++; this.streak++; }
         else this.streak = 0;
         if (window.FCG_sound) FCG_sound.correct(this.streak);
+        if (window.FCG_sound && FCG_sound.crowdCheer) FCG_sound.crowdCheer(this.streak >= 3);
         if (this.streak >= 2) this._banner('STREAK x' + this.streak + '!', 'small');
       } else {
         this.mcq.tried = true;
         this.streak = 0;
-        if (window.FCG_sound) FCG_sound.wrong();
+        if (window.FCG_sound) { FCG_sound.wrong(); if (FCG_sound.comment) FCG_sound.comment('Oh! That is a costly mistake!'); }
         this.mcq.state = 'cooldown';
         this.mcq.coolLeft = 3;
         el.classList.add('no');
@@ -372,7 +373,7 @@
         if (this.cdLeft <= 0.8) {
           this.phase = 'running';
           this._showCountdown('GO!');
-          if (window.FCG_sound) FCG_sound.countGo();
+          if (window.FCG_sound) { FCG_sound.countGo(); if (FCG_sound.comment) FCG_sound.comment('Lights out, and away we go!'); }
           setTimeout(() => { this._el('countdown').style.display = 'none'; }, 700);
         } else {
           const nn = String(Math.max(1, n));
@@ -468,7 +469,7 @@
             // rolling over the line at the start: lap 1 begins, no question
           } else if (m.lap >= this.laps) {
             m.finished = true; m.finishTime = this.raceTime;
-            if (window.FCG_sound) FCG_sound.fanfare();
+            if (window.FCG_sound) { FCG_sound.fanfare(); if (FCG_sound.crowdCheer) FCG_sound.crowdCheer(true); if (FCG_sound.comment) FCG_sound.comment('Chequered flag! What a drive!'); }
             if (this.hooks.onFinish) this.hooks.onFinish(m.finishTime);
           } else {
             if (m.lap === this.laps - 1) { this._banner('FINAL LAP!', 'big'); if (window.FCG_sound) FCG_sound.lap(); }
