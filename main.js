@@ -2,7 +2,7 @@
 (function () {
   const Q = new URLSearchParams(location.search);
   const SOLO = Q.get('solo') === '1';
-  const TEST = { auto: Q.get('auto') === '1', wrong: Q.get('wrong') === '1', shot: Q.get('shot') || null };
+  const TEST = { auto: Q.get('auto') === '1', wrong: Q.get('wrong') === '1', shot: Q.get('shot') || null, minevid: Q.get('minevid') === '1' };
   const $ = id => document.getElementById(id);
 
   const BODY_COLS = [0x5EE6AC, 0xFF9DB8, 0xFFE08A, 0x9BD8FF, 0xC9B8EF, 0xFF8A66];
@@ -73,6 +73,33 @@
         race._answer(w, $('opts').children[w]);
       }
       step(() => race.mcq && race.mcq.state === 'cooldown' && race.mcq.coolLeft < 3.4);
+    }
+    else if (TEST.shot === 'minehit') { step(() => race.me.stuck > 0, 30000); step(() => false, 4); }
+    else if (TEST.shot === 'blastpin') {
+      step(() => race.elapsed > 9);
+      const mp = race.me.pos, my = race.me.yaw;
+      race._blast(mp.x + Math.sin(my) * 7, race.me.pos.y, mp.z + Math.cos(my) * 7);
+      race._crack(race.me);
+      step(() => false, 7);
+    }
+    else if (TEST.shot === 'minefree') { step(() => race.me.stuck > 0, 30000); step(() => race.me.stuck <= 0, 30000); step(() => false, 40); }
+    else if (TEST.shot === 'minevid') {
+      // stepped capture: 30fps frames of the mine hit, stuck, drive-off
+      const frames = [];
+      const grab = () => { renderer.render(scene, camera); frames.push(renderer.domElement.toDataURL('image/png')); };
+      step(() => race.phase === 'running');
+      step(() => race.me.stuck > 0, 60000);
+      grab();
+      let f = 0;
+      while (f++ < 165) {
+        race.update(1 / 30);
+        grab();
+        if (race.me.stuck <= 0 && race._blasts.length === 0 && f > 110) break;
+      }
+      window.__frames = frames;
+      console.log('MINEVID frames', frames.length);
+      finishShot();
+      return;
     }
     else if (TEST.shot === 'results') {
       step(() => !!race._resultsShown, 40000);
@@ -445,7 +472,7 @@
         if (--pending === 0) {
           race = new FCG_Race({
             scene: scene, camera: camera, world: world,
-            set: set, order: order, laps: msg.laps,
+            set: set, order: order, laps: msg.laps, seed: msg.qseed,
             players: built, localId: SOLO ? 'solo-me' : net.id,
             test: TEST,
             hooks: {
