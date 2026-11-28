@@ -11,11 +11,17 @@
   const hex = n => '#' + n.toString(16).padStart(6, '0');
 
   let cfg = { name: '', body: 0x5EE6AC, smoke: 0xFF9DB8, model: 'apex', plate: '' };
+  // race wins unlock the VANTA GT hypercar at 3
+  function raceWins() { try { return parseInt(localStorage.getItem('fcg_wins') || '0', 10) || 0; } catch (e) { return 0; } }
+  function setRaceWins(n) { try { localStorage.setItem('fcg_wins', String(n)); } catch (e) {} }
+  if (Q.get('wins')) setRaceWins(parseInt(Q.get('wins'), 10) || 0); // test hook
+  function vantaUnlocked() { return raceWins() >= 3; }
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
-    if (Q.get('model') && FCG_car.MODELS[Q.get('model')]) cfg.model = Q.get('model');
+    if (Q.get('model') && FCG_car.MODELS[Q.get('model')] && (Q.get('model') !== 'vanta' || vantaUnlocked())) cfg.model = Q.get('model');
     if (Q.get('plate')) cfg.plate = Q.get('plate').toUpperCase().slice(0, 13);
+    if (cfg.model === 'vanta' && !vantaUnlocked()) cfg.model = 'apex';
   } catch (e) {}
 
   // ---------- three.js boot ----------
@@ -118,6 +124,31 @@
       }
       window.__frames = frames;
       console.log('MINEVID frames', frames.length);
+      finishShot();
+      return;
+    }
+    else if (TEST.shot === 'sgvid' || TEST.shot === 'wallride') {
+      // stepped capture: race running; composite over the CSS sky gradient (JPEG has no alpha)
+      const frames = [];
+      const comp = document.createElement('canvas');
+      comp.width = renderer.domElement.width; comp.height = renderer.domElement.height;
+      const c2 = comp.getContext('2d');
+      const grad = c2.createLinearGradient(0, 0, 0, comp.height);
+      const stops = document.body.classList.contains('night')
+        ? [[0, '#03051A'], [0.42, '#0A1134'], [0.72, '#1B2456'], [1, '#3B2A60']]
+        : [[0, '#2FA8FF'], [0.38, '#6C8CFF'], [0.68, '#B98CFF'], [1, '#FF9EC7']];
+      stops.forEach(s => grad.addColorStop(s[0], s[1]));
+      const grab = () => {
+        renderer.render(scene, camera);
+        c2.fillStyle = grad; c2.fillRect(0, 0, comp.width, comp.height);
+        c2.drawImage(renderer.domElement, 0, 0);
+        frames.push(comp.toDataURL('image/jpeg', 0.8));
+      };
+      step(() => race.elapsed > 9);
+      let f = 0;
+      while (f++ < 120) { race.update(1 / 30); grab(); }
+      window.__frames = frames;
+      console.log('SGVID frames', frames.length);
       finishShot();
       return;
     }
@@ -224,11 +255,12 @@
     const el = $('modelSw');
     el.innerHTML = '';
     Object.keys(FCG_car.MODELS).forEach(k => {
+      const locked = k === 'vanta' && !vantaUnlocked();
       const d = document.createElement('div');
       d.className = 'btn ghost' + (cfg.model === k ? ' selmodel' : '');
-      d.style.cssText = 'padding:8px 12px;font-size:12px' + (cfg.model === k ? ';background:#14171A;color:#fff' : '');
-      d.textContent = FCG_car.MODELS[k].label;
-      d.onclick = () => { cfg.model = k; saveCfg(); modelRow(); refreshHero(); };
+      d.style.cssText = 'padding:8px 12px;font-size:12px' + (cfg.model === k ? ';background:#14171A;color:#fff' : '') + (locked ? ';opacity:0.55;cursor:not-allowed' : '');
+      d.textContent = locked ? ('VANTA GT \u{1F512} ' + raceWins() + '/3 WINS') : FCG_car.MODELS[k].label;
+      if (!locked) d.onclick = () => { cfg.model = k; saveCfg(); modelRow(); refreshHero(); };
       el.appendChild(d);
     });
   }
@@ -661,7 +693,13 @@
       rows.appendChild(row);
     });
     const winner = standings[0];
-    $('resTitle').textContent = winner ? (winner.id === myId() ? 'YOU WIN!' : winner.name + ' WINS!') : 'RACE OVER';
+    let title = winner ? (winner.id === myId() ? 'YOU WIN!' : winner.name + ' WINS!') : 'RACE OVER';
+    if (winner && winner.id === myId()) {
+      const w = raceWins() + 1;
+      setRaceWins(w);
+      if (w === 3) title = 'YOU WIN! VANTA GT UNLOCKED!';
+    }
+    $('resTitle').textContent = title;
     const st = race && race.localStats ? race.localStats() : null;
     const an = $('resAnswers');
     if (an) an.textContent = st && st.asked > 0 ? 'ANSWERS: ' + st.firstTry + ' / ' + st.asked + ' FIRST TRY' : '';
