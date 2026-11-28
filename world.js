@@ -81,39 +81,83 @@
       new THREE.MeshStandardMaterial({ color: 0x3ecf6e, flatShading: true, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; scene.add(ground);
 
-    // ---------- track spline ----------
-    const ctrl = [[0, -1.25], [1.25, -1.05], [1.55, -0.1], [1.05, 0.75], [0.25, 1.2], [-0.85, 1.05], [-1.5, 0.25], [-1.05, -0.75]]
-      .map(p => new THREE.Vector3(p[0] * R, 0, p[1] * R));
+    // ---------- track spline: mountain circuit with climb + descent ----------
+    // [x, z] in units of R, y absolute elevation. Start/finish straight in the
+    // south, climb up the east flank, summit pass in the north, switchback
+    // descent down the west side back to the line.
+    const ctrl = [
+      [0.00, -1.30, 0], [0.90, -1.20, 0.4], [1.50, -0.70, 2.5], [1.55, 0.05, 5.5],
+      [1.10, 0.80, 9], [0.30, 1.20, 12], [-0.55, 1.00, 13], [-1.15, 0.45, 10],
+      [-1.30, -0.25, 6.5], [-0.95, -0.85, 3.5], [-0.45, -1.15, 1]
+    ].map(p => new THREE.Vector3(p[0] * R, p[2], p[1] * R));
     const curve = new THREE.CatmullRomCurve3(ctrl, true, 'catmullrom', 0.6);
+    const TRACK_LEN = curve.getLength();
+    // horizontal normal + slope for a curve sample
+    function frameAt(t) {
+      const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
+      const hl2 = Math.hypot(tan.x, tan.z) || 1e-6;
+      const nx = -tan.z / hl2, nz = tan.x / hl2;
+      return { p: p, tan: tan, nx: nx, nz: nz, yaw: Math.atan2(tan.x, tan.z), pitch: Math.atan2(tan.y, hl2) };
+    }
 
-    // road ribbon
+    // ---------- the mountain the track twists around ----------
+    (function () {
+      const rockM = new THREE.MeshStandardMaterial({ color: 0x8F7A9E, flatShading: true, roughness: 1 });
+      const rockM2 = new THREE.MeshStandardMaterial({ color: 0x7B6A94, flatShading: true, roughness: 1 });
+      const snowM = new THREE.MeshStandardMaterial({ color: 0xFFF3FA, flatShading: true, roughness: 1 });
+      const big = new THREE.Mesh(new THREE.ConeGeometry(52, 30, 7), rockM);
+      big.position.set(9, 13, 9); big.rotation.y = 0.7; scene.add(big);
+      const snow = new THREE.Mesh(new THREE.ConeGeometry(14.5, 9.5, 7), snowM);
+      snow.position.set(9, 28 - 4.4, 9); snow.rotation.y = 0.7; scene.add(snow);
+      const m2 = new THREE.Mesh(new THREE.ConeGeometry(26, 16, 6), rockM2);
+      m2.position.set(-38, 6, 44); m2.rotation.y = 1.9; scene.add(m2);
+      const m3 = new THREE.Mesh(new THREE.ConeGeometry(20, 12, 6), rockM2);
+      m3.position.set(46, 4, 48); m3.rotation.y = 0.3; scene.add(m3);
+    })();
+
+    // road ribbon + rocky embankment down to the ground
     (function buildRoad() {
-      const N = 340, pos = [], idx = [];
+      const N = 420, pos = [], idx = [], epos = [], eidx = [];
+      const hl = TRACK_W / 2, eh = TRACK_W / 2 + 2.6;
       for (let i = 0; i <= N; i++) {
-        const t = i / N, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-        const nx = -tan.z, nz = tan.x, hl = TRACK_W / 2;
-        pos.push(p.x + nx * hl, 0.02, p.z + nz * hl, p.x - nx * hl, 0.02, p.z - nz * hl);
-        if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        const f = frameAt(i / N), p = f.p, nx = f.nx, nz = f.nz;
+        pos.push(p.x + nx * hl, p.y + 0.02, p.z + nz * hl, p.x - nx * hl, p.y + 0.02, p.z - nz * hl);
+        // embankment: wider shelf under the road + skirts to the ground
+        const ey = p.y - 0.55;
+        epos.push(p.x + nx * eh, ey, p.z + nz * eh, p.x - nx * eh, ey, p.z - nz * eh,
+                  p.x + nx * eh, -0.4, p.z + nz * eh, p.x - nx * eh, -0.4, p.z - nz * eh);
+        if (i < N) {
+          const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+          const b = i * 4;
+          // shelf top
+          eidx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          // skirts: left wall (v0->v2), right wall (v1->v3)
+          eidx.push(b + 2, b + 6, b, b + 6, b + 4, b);
+          eidx.push(b + 1, b + 7, b + 3, b + 1, b + 5, b + 7);
+        }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx); g.computeVertexNormals();
       scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3E4257, flatShading: true, roughness: 1, side: THREE.DoubleSide })));
+      const eg = new THREE.BufferGeometry();
+      eg.setAttribute('position', new THREE.Float32BufferAttribute(epos, 3));
+      eg.setIndex(eidx); eg.computeVertexNormals();
+      scene.add(new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ color: 0x8F7A66, flatShading: true, roughness: 1, side: THREE.DoubleSide })));
     })();
 
-    // kerbs
-    const kerbG = new THREE.BoxGeometry(1.0, 0.18, 1.6);
+    // kerbs: continuous red-white segments, no gaps, following the elevation
     const kerbR = new THREE.MeshStandardMaterial({ color: 0xff5a6e, flatShading: true, roughness: 1 });
     const kerbW = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
-    const KN = 150;
+    const KLEN = 1.62, KN = Math.ceil(TRACK_LEN / KLEN);
+    const kerbG = new THREE.BoxGeometry(1.05, 0.2, KLEN + 0.12);
     for (let i = 0; i < KN; i++) {
-      const t = i / KN, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-      const yaw = Math.atan2(tan.x, tan.z);
-      const nx = -tan.z, nz = tan.x;
+      const f = frameAt(i / KN), p = f.p;
       [-1, 1].forEach(side => {
         const k = new THREE.Mesh(kerbG, (i % 2 === 0) ? kerbR : kerbW);
-        k.position.set(p.x + nx * side * (TRACK_W / 2 + 0.5), 0.09, p.z + nz * side * (TRACK_W / 2 + 0.5));
-        k.rotation.y = yaw; scene.add(k);
+        k.position.set(p.x + f.nx * side * (TRACK_W / 2 + 0.55), p.y + 0.08, p.z + f.nz * side * (TRACK_W / 2 + 0.55));
+        k.rotation.order = 'YXZ'; k.rotation.y = f.yaw; k.rotation.x = -f.pitch;
+        scene.add(k);
       });
     }
 
@@ -123,10 +167,9 @@
       [-1, 1].forEach(side => {
         const base = pos.length / 3;
         for (let i = 0; i <= N; i++) {
-          const t = i / N, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-          const nx = -tan.z, nz = tan.x;
+          const f = frameAt(i / N), p = f.p, nx = f.nx, nz = f.nz;
           const o1 = side * (TRACK_W / 2 - 0.55), o2 = side * (TRACK_W / 2 - 0.15);
-          pos.push(p.x + nx * o1, 0.03, p.z + nz * o1, p.x + nx * o2, 0.03, p.z + nz * o2);
+          pos.push(p.x + nx * o1, p.y + 0.035, p.z + nz * o1, p.x + nx * o2, p.y + 0.035, p.z + nz * o2);
           if (i < N) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         }
       });
@@ -136,15 +179,27 @@
       scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })));
     })();
 
-    // center dashes
-    const dashG = new THREE.PlaneGeometry(0.35, 2.4);
-    const dashM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-    for (let i = 0; i < 85; i++) {
-      const t = i / 85, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-      const d = new THREE.Mesh(dashG, dashM);
-      d.rotation.x = -Math.PI / 2; d.rotation.z = -Math.atan2(tan.x, tan.z);
-      d.position.set(p.x, 0.035, p.z); scene.add(d);
-    }
+    // center line: straight dashes, evenly spaced along the road
+    (function () {
+      const DASH = 2.6, GAP = 3.4, HW = 0.17;
+      const nD = Math.floor(TRACK_LEN / (DASH + GAP));
+      const pos = [], idx = [];
+      for (let i = 0; i < nD; i++) {
+        const t0 = (i * (DASH + GAP)) / TRACK_LEN, t1 = (i * (DASH + GAP) + DASH) / TRACK_LEN;
+        const f0 = frameAt(t0), f1 = frameAt(t1);
+        const b = pos.length / 3;
+        pos.push(
+          f0.p.x + f0.nx * HW, f0.p.y + 0.045, f0.p.z + f0.nz * HW,
+          f0.p.x - f0.nx * HW, f0.p.y + 0.045, f0.p.z - f0.nz * HW,
+          f1.p.x + f1.nx * HW, f1.p.y + 0.045, f1.p.z + f1.nz * HW,
+          f1.p.x - f1.nx * HW, f1.p.y + 0.045, f1.p.z - f1.nz * HW);
+        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide })));
+    })();
 
     // checkered start line
     const chkTex = (function () {
@@ -158,7 +213,7 @@
     const startP = curve.getPointAt(0), startTan = curve.getTangentAt(0);
     const startLine = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_W, 2.6), new THREE.MeshBasicMaterial({ map: chkTex }));
     startLine.rotation.x = -Math.PI / 2; startLine.rotation.z = -Math.atan2(startTan.x, startTan.z);
-    startLine.position.set(startP.x, 0.04, startP.z); scene.add(startLine);
+    startLine.position.set(startP.x, startP.y + 0.045, startP.z); scene.add(startLine);
 
     // gantry
     (function () {
@@ -180,7 +235,7 @@
         new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
       ban.position.set(0, 7, 0.48); g.add(ban);
       const ban2 = ban.clone(); ban2.rotation.y = Math.PI; ban2.position.z = -0.48; g.add(ban2);
-      g.position.set(startP.x, 0, startP.z); g.rotation.y = yaw; scene.add(g);
+      g.position.set(startP.x, startP.y, startP.z); g.rotation.y = yaw; scene.add(g);
     })();
 
     // ---------- flora & props ----------
@@ -207,6 +262,49 @@
     }
     [[-39, -124, 1.4], [36, -115, 1.1], [124, -52, 1.5], [104, 72, 1.2], [26, 104, 1.6], [-78, 98, 1.1], [-124, 26, 1.4], [-104, -65, 1.0], [0, -39, 0.9], [16, 36, 0.8], [-31, 13, 1.0], [72, -13, 1.2], [-59, -20, 0.9]]
       .forEach(p => { if (farFromTrack(p[0], p[1], TRACK_W / 2 + 5)) pine(p[0], p[1], p[2]); });
+    // dense forest belts all around the circuit
+    for (let i = 0; i < 90; i++) {
+      const a = i / 90 * Math.PI * 2 + 0.07, r = 108 + ((i * 37) % 78);
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (farFromTrack(x, z, TRACK_W / 2 + 5)) pine(x, z, 1.1 + (i % 4) * 0.3);
+    }
+    // pines climbing the mountain flank
+    for (let i = 0; i < 22; i++) {
+      const a = i / 22 * Math.PI * 2 + 0.31, rr = 34 + (i * 13) % 16;
+      const x = 9 + Math.cos(a) * rr, z = 9 + Math.sin(a) * rr;
+      if (farFromTrack(x, z, TRACK_W / 2 + 4)) { pine(x, z, 0.9 + (i % 3) * 0.25); }
+    }
+    // roadside clusters just off the kerbs
+    for (let i = 0; i < 26; i++) {
+      const t = (i * 0.037 + 0.05) % 1, f = frameAt(t);
+      const side = i % 2 ? 1 : -1, off = TRACK_W / 2 + 4.5 + (i % 3) * 2.5;
+      const x = f.p.x + f.nx * side * off, z = f.p.z + f.nz * side * off;
+      if (f.p.y < 2.5 && farFromTrack(x, z, TRACK_W / 2 + 3)) pine(x, z, 1.0 + (i % 3) * 0.3);
+    }
+    // chevron arrow signs on the sharper corners
+    function chevron(t, side) {
+      const f = frameAt(t);
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#FFD23F'; ctx.fillRect(0, 0, 128, 128);
+      ctx.lineWidth = 16; ctx.strokeStyle = '#14171A'; ctx.lineCap = 'round';
+      for (let k = 0; k < 2; k++) {
+        const ox = 34 + k * 44;
+        ctx.beginPath(); ctx.moveTo(ox, 34); ctx.lineTo(ox + 26, 64); ctx.lineTo(ox, 94); ctx.stroke();
+      }
+      const g = new THREE.Group();
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+      pl.position.y = 1.9; g.add(pl);
+      const pl2 = pl.clone(); pl2.rotation.y = Math.PI; g.add(pl2);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.4, 6),
+        new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true }));
+      post.position.y = 0.5; g.add(post);
+      g.position.set(f.p.x + f.nx * side * (TRACK_W / 2 + 2.6), f.p.y, f.p.z + f.nz * side * (TRACK_W / 2 + 2.6));
+      g.rotation.y = f.yaw + Math.PI / 2;
+      scene.add(g);
+    }
+    [[0.13, -1], [0.22, 1], [0.34, -1], [0.44, 1], [0.53, -1], [0.63, 1], [0.74, -1], [0.85, 1], [0.95, -1]]
+      .forEach(c => chevron(c[0], c[1]));
     [[-20, -91, 1.3], [91, 26, 1.0], [-91, 59, 1.5], [52, 78, 0.9], [13, -78, 0.8]]
       .forEach(p => { if (farFromTrack(p[0], p[1], TRACK_W / 2 + 4)) rock(p[0], p[1], p[2]); });
     for (let i = 0; i < 30; i++) {
@@ -227,42 +325,45 @@
     // white picket fences
     function fenceRun(t0, t1, side) {
       const posts = [];
-      const n = Math.max(2, Math.round((t1 - t0) * 260));
+      const n = Math.max(2, Math.round((t1 - t0) * 420));
       for (let i = 0; i <= n; i++) {
-        const t = t0 + (t1 - t0) * i / n, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
+        const t = t0 + (t1 - t0) * i / n, f = frameAt(t);
         const off = (TRACK_W / 2 + 2.2) * side;
-        posts.push(new THREE.Vector3(p.x + (-tan.z) * off, 0, p.z + tan.x * off));
+        posts.push(new THREE.Vector3(f.p.x + f.nx * off, f.p.y, f.p.z + f.nz * off));
       }
       const postM = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
       for (let i = 0; i < posts.length; i++) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 0.14), postM);
-        post.position.set(posts[i].x, 0.5, posts[i].z); scene.add(post);
+        post.position.set(posts[i].x, posts[i].y + 0.5, posts[i].z); scene.add(post);
         if (i > 0) {
           const a = posts[i - 1], b = posts[i];
           const len = a.distanceTo(b);
           const mid = a.clone().add(b).multiplyScalar(0.5);
           const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+          const pitch = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
           [0.42, 0.74].forEach(h => {
             const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, len), postM);
-            rail.position.set(mid.x, h, mid.z); rail.rotation.y = yaw; scene.add(rail);
+            rail.position.set(mid.x, mid.y + h, mid.z);
+            rail.rotation.order = 'YXZ'; rail.rotation.y = yaw; rail.rotation.x = -pitch;
+            scene.add(rail);
           });
         }
       }
     }
-    fenceRun(0.08, 0.24, 1); fenceRun(0.30, 0.44, -1); fenceRun(0.52, 0.66, 1); fenceRun(0.7, 0.86, -1);
+    fenceRun(0.02, 0.14, 1); fenceRun(0.18, 0.34, -1); fenceRun(0.38, 0.52, 1);
+    fenceRun(0.56, 0.72, -1); fenceRun(0.76, 0.9, 1); fenceRun(0.88, 0.99, -1);
 
     // skid marks
-    function skid(x, z, yaw, len, w) {
+    function skid(x, y, z, yaw, len, w) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w || 0.34, len),
         new THREE.MeshBasicMaterial({ color: 0x14171A, transparent: true, opacity: 0.3 }));
-      m.rotation.x = -Math.PI / 2; m.rotation.z = yaw; m.position.set(x, 0.028, z); scene.add(m);
+      m.rotation.x = -Math.PI / 2; m.rotation.z = yaw; m.position.set(x, y + 0.028, z); scene.add(m);
     }
-    [0.3, 0.62, 0.85].forEach(t => {
-      const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-      const yaw = Math.atan2(tan.x, tan.z);
-      skid(p.x - (-tan.z) * 1.4, p.z - tan.x * 1.4, -yaw + 0.3, 9);
-      skid(p.x + (-tan.z) * 0.2, p.z + tan.x * 0.2, -yaw + 0.5, 7);
-      skid(p.x - (-tan.z) * 2.6, p.z - tan.x * 2.6, -yaw + 0.25, 8);
+    [0.22, 0.5, 0.78].forEach(t => {
+      const f = frameAt(t);
+      skid(f.p.x - f.nx * 1.4, f.p.y, f.p.z - f.nz * 1.4, -f.yaw + 0.3, 9);
+      skid(f.p.x + f.nx * 0.2, f.p.y, f.p.z + f.nz * 0.2, -f.yaw + 0.5, 7);
+      skid(f.p.x - f.nx * 2.6, f.p.y, f.p.z - f.nz * 2.6, -f.yaw + 0.25, 8);
     });
 
     // ground patches
@@ -298,25 +399,26 @@
       b.position.set(x, 0.55, z); b.scale.y = 0.75; scene.add(b);
     }
     // tire stacks
-    function tireStack(x, z) {
+    function tireStack(x, y, z) {
       const cols = [0xFF5A6E, 0xffffff, 0x9BD8FF];
       for (let i = 0; i < 3; i++) {
         const t = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.5, 10),
           new THREE.MeshStandardMaterial({ color: cols[i], flatShading: true }));
-        t.position.set(x, 0.25 + i * 0.5, z); scene.add(t);
+        t.position.set(x, y + 0.25 + i * 0.5, z); scene.add(t);
       }
     }
     [0.16, 0.38, 0.6, 0.83].forEach(t => {
-      const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-      tireStack(p.x + (-tan.z) * (TRACK_W / 2 + 3), p.z + tan.x * (TRACK_W / 2 + 3));
-      tireStack(p.x - (-tan.z) * (TRACK_W / 2 + 3), p.z - tan.x * (TRACK_W / 2 + 3));
+      const f = frameAt(t);
+      tireStack(f.p.x + f.nx * (TRACK_W / 2 + 3), f.p.y, f.p.z + f.nz * (TRACK_W / 2 + 3));
+      tireStack(f.p.x - f.nx * (TRACK_W / 2 + 3), f.p.y, f.p.z - f.nz * (TRACK_W / 2 + 3));
     });
     // flag poles
-    function flagPole(x, z, col) {
+    function flagPole(x, y0, z, col) {
       const g = new THREE.Group();
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.5, 6),
         new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true }));
       pole.position.y = 3.25; g.add(pole);
+      g.position.y = y0;
       const fg = new THREE.BufferGeometry();
       fg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 2.4, -0.7, 0, 0, -1.4, 0], 3));
       fg.setIndex([0, 1, 2]); fg.computeVertexNormals();
@@ -327,13 +429,13 @@
     }
     const flagCols = [0xFF5A6E, 0xFFE08A, 0x5EE6AC, 0x9BD8FF];
     [0.97, 0.03].forEach((t, i) => {
-      const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-      flagPole(p.x + (-tan.z) * (TRACK_W / 2 + 2.2), p.z + tan.x * (TRACK_W / 2 + 2.2), flagCols[i % 4]);
-      flagPole(p.x - (-tan.z) * (TRACK_W / 2 + 2.2), p.z - tan.x * (TRACK_W / 2 + 2.2), flagCols[(i + 2) % 4]);
+      const f = frameAt(t);
+      flagPole(f.p.x + f.nx * (TRACK_W / 2 + 2.2), f.p.y, f.p.z + f.nz * (TRACK_W / 2 + 2.2), flagCols[i % 4]);
+      flagPole(f.p.x - f.nx * (TRACK_W / 2 + 2.2), f.p.y, f.p.z - f.nz * (TRACK_W / 2 + 2.2), flagCols[(i + 2) % 4]);
     });
 
     // billboards
-    function billboard(x, z, yaw, text, bg) {
+    function billboard(x, y0, z, yaw, text, bg) {
       const g = new THREE.Group();
       const poleM = new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true });
       [-2.2, 2.2].forEach(px => {
@@ -349,13 +451,15 @@
       const pl = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.88), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
       pl.position.set(0, 4.4, 0.05); g.add(pl);
       const pl2 = pl.clone(); pl2.rotation.y = Math.PI; pl2.position.z = -0.05; g.add(pl2);
-      g.position.set(x, 0, z); g.rotation.y = yaw; scene.add(g);
+      g.position.set(x, y0, z); g.rotation.y = yaw; scene.add(g);
     }
     (function () {
-      const t1 = 0.30, p1 = curve.getPointAt(t1), ta1 = curve.getTangentAt(t1);
-      billboard(p1.x + (-ta1.z) * (TRACK_W / 2 + 6), p1.z + ta1.x * (TRACK_W / 2 + 6), Math.atan2(ta1.x, ta1.z) + Math.PI / 2, 'GO GO GO!', '#FFE08A');
-      const t2 = 0.66, p2 = curve.getPointAt(t2), ta2 = curve.getTangentAt(t2);
-      billboard(p2.x - (-ta2.z) * (TRACK_W / 2 + 6), p2.z - ta2.x * (TRACK_W / 2 + 6), Math.atan2(ta2.x, ta2.z) - Math.PI / 2, '6 × 7 = ?', '#9BD8FF');
+      const spots = [[0.24, 1, 'GO GO GO!', '#FFE08A'], [0.47, -1, '6 × 7 = ?', '#9BD8FF'], [0.72, 1, 'FLASHCARD GP', '#FF9DB8'], [0.9, -1, 'ANSWER FAST!', '#5EE6AC']];
+      spots.forEach(sp => {
+        const f = frameAt(sp[0]);
+        billboard(f.p.x + f.nx * sp[1] * (TRACK_W / 2 + 6), f.p.y, f.p.z + f.nz * sp[1] * (TRACK_W / 2 + 6),
+          f.yaw + sp[1] * Math.PI / 2, sp[2], sp[3]);
+      });
     })();
 
     // spectator stand
@@ -424,14 +528,14 @@
       const poleM = new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true });
       [-hl, hl].forEach(off => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 7.4, 6), poleM);
-        pole.position.set(p.x + nx * off, 3.7, p.z + nz * off); scene.add(pole);
+        pole.position.set(p.x + nx * off, p.y + 3.7, p.z + nz * off); scene.add(pole);
       });
       const cols = [0xFF5A6E, 0xFFE08A, 0x5EE6AC, 0x9BD8FF, 0xFF9DB8];
       for (let i = 0; i < 11; i++) {
         const u = i / 10;
         const x = p.x + nx * (-hl + 2 * hl * u);
         const z = p.z + nz * (-hl + 2 * hl * u);
-        const y = 7.2 - Math.sin(u * Math.PI) * 1.1;
+        const y = p.y + 7.2 - Math.sin(u * Math.PI) * 1.1;
         const fg = new THREE.BufferGeometry();
         fg.setAttribute('position', new THREE.Float32BufferAttribute([-0.45, 0, 0, 0.45, 0, 0, 0, -1.0, 0], 3));
         fg.setIndex([0, 1, 2]); fg.computeVertexNormals();
@@ -532,19 +636,19 @@
           const L2 = ex * ex + ez * ez || 1e-6;
           let u = ((pos.x - p.x) * ex + (pos.z - p.z) * ez) / L2;
           u = Math.max(0, Math.min(1, u));
-          const px = p.x + ex * u, pz = p.z + ez * u;
+          const px = p.x + ex * u, pz = p.z + ez * u, py = p.y + (q.y - p.y) * u;
           const d = Math.hypot(pos.x - px, pos.z - pz);
-          return { d: d, u: u * w, px: px, pz: pz };
+          return { d: d, u: u * w, px: px, pz: pz, py: py };
         }
         const s1 = proj(a, b, 1), s2 = proj(b, c, 1);
-        let frac, lat, px, pz;
-        if (s1.d < s2.d) { frac = (best - 1 + s1.u + n) % n; lat = s1.d; px = s1.px; pz = s1.pz; }
-        else { frac = (best + s2.u) % n; lat = s2.d; px = s2.px; pz = s2.pz; }
+        let frac, lat, px, pz, py;
+        if (s1.d < s2.d) { frac = (best - 1 + s1.u + n) % n; lat = s1.d; px = s1.px; pz = s1.pz; py = s1.py; }
+        else { frac = (best + s2.u) % n; lat = s2.d; px = s2.px; pz = s2.pz; py = s2.py; }
         // signed lateral (which side of the tangent)
         const tan = curve.getTangentAt(frac / n);
         const sx = pos.x - px, sz = pos.z - pz;
         const sign = (sx * (-tan.z) + sz * tan.x) >= 0 ? 1 : -1;
-        return { t: frac / n, lateral: lat * sign, x: px, z: pz };
+        return { t: frac / n, lateral: lat * sign, x: px, y: py, z: pz };
       }
     };
 
