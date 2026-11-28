@@ -174,10 +174,13 @@
     (function () {
       const rockCols = [0x8F7A9E, 0x7B6A94];
       const snowM = new THREE.MeshStandardMaterial({ color: 0xFFF3FA, flatShading: true, roughness: 1 });
+      // dense road samples: clearance is measured against the real ribbon, not just ctrl points
+      const roadPts = [];
+      for (let i = 0; i < 160; i++) roadPts.push(curve.getPointAt(i / 160));
       (def.mountains || []).forEach((m, mi) => {
         const mx = m[0], mz = m[1], mr = m[2], mh = m[3];
-        // never drop a mountain on the road
-        const clear = ctrl.every(p => Math.hypot(p.x - mx, p.z - mz) > mr * 0.75 + 16);
+        // never drop a mountain on the road (full base radius + margin)
+        const clear = roadPts.every(p => Math.hypot(p.x - mx, p.z - mz) > mr + 14);
         if (!clear) return;
         const rock = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7),
           new THREE.MeshStandardMaterial({ color: rockCols[mi % 2], flatShading: true, roughness: 1 }));
@@ -389,16 +392,18 @@
     for (let i = 0; i < 14; i++) {
       const a = i / 14 * Math.PI * 2 + 0.4, r = 91 + ((i * 41) % 46);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (!farFromTrack(x, z, TRACK_W / 2 + 10)) continue;
-      const h = new THREE.Mesh(new THREE.SphereGeometry(15 + (i % 3) * 6, 8, 6),
+      const hr = 15 + (i % 3) * 6;
+      if (!farFromTrack(x, z, hr + TRACK_W / 2 + 6)) continue;
+      const h = new THREE.Mesh(new THREE.SphereGeometry(hr, 8, 6),
         new THREE.MeshStandardMaterial({ color: i % 2 ? 0x35bd66 : 0x49d77c, flatShading: true }));
       h.position.set(x, -5, z); h.scale.y = 0.45; root.add(h);
     }
     for (let i = 0; i < 10; i++) {
       const a = i / 10 * Math.PI * 2 + 0.9, r = 160 + ((i * 29) % 40);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (!farFromTrack(x, z, TRACK_W / 2 + 10)) continue;
-      const h = new THREE.Mesh(new THREE.SphereGeometry(26 + (i % 3) * 9, 8, 6),
+      const hr = 26 + (i % 3) * 9;
+      if (!farFromTrack(x, z, hr + TRACK_W / 2 + 6)) continue;
+      const h = new THREE.Mesh(new THREE.SphereGeometry(hr, 8, 6),
         new THREE.MeshStandardMaterial({ color: i % 2 ? 0x3ecf6e : 0x57dc86, flatShading: true }));
       h.position.set(x, -7, z); h.scale.y = 0.5; root.add(h);
     }
