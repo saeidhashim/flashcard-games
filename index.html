@@ -98,8 +98,8 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 #countdown{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-family:'Archivo Black',sans-serif;font-size:120px;color:#fff;text-shadow:6px 6px 0 #14171A;z-index:6;display:none;pointer-events:none}
 
 /* ---------- MCQ ---------- */
-.dim{position:absolute;inset:0;background:rgba(25,25,60,.45);backdrop-filter:blur(4px);z-index:5;display:none}
-.mcq{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:560px;max-width:94vw;background:#fff;color:#14171A;border-radius:26px;border:3px solid #14171A;box-shadow:12px 12px 0 rgba(20,23,26,.4);padding:30px 36px 28px;z-index:7;display:none}
+.dim{position:absolute;inset:0;background:rgba(25,25,60,.45);backdrop-filter:blur(4px);z-index:9;display:none}
+.mcq{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:560px;max-width:94vw;background:#fff;color:#14171A;border-radius:26px;border:3px solid #14171A;box-shadow:12px 12px 0 rgba(20,23,26,.4);padding:30px 36px 28px;z-index:10;display:none}
 .mcq .kick2{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:4px;color:#7a7f87;display:flex;align-items:center;gap:10px}
 .mcq .kick2 .sq{width:10px;height:10px;background:#FF4D3D;border-radius:2px}
 .mcq .q{font-family:'Archivo Black',sans-serif;font-size:52px;text-align:center;margin:18px 0 22px}
@@ -173,6 +173,7 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
     <div class="fld"><div class="k">NUMBER</div>
       <div class="numrow"><div class="numbtn" id="numMinus">−</div><div class="numval" id="numVal">07</div><div class="numbtn" id="numPlus">+</div></div>
     </div>
+    <div class="fld"><div class="k">CAR MODEL</div><div class="swatches" id="modelSw" style="gap:8px"></div></div>
     <div class="fld"><div class="k">BODY COLOR</div><div class="swatches" id="bodySw"></div></div>
     <div class="fld"><div class="k">TIRE COLOR</div><div class="swatches" id="tireSw"></div></div>
     <div class="fld"><div class="k">SMOKE COLOR</div><div class="swatches" id="smokeSw"></div></div>
@@ -261,6 +262,7 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
 <div id="banner"></div>
 
 <script src="three.min.js"></script>
+<script src="assets/GLTFLoader.js"></script>
 <script src="peerjs.min.js"></script>
 <script src="sets.js"></script>
 <script src="net.js"></script>
