@@ -6,12 +6,11 @@
   const $ = id => document.getElementById(id);
 
   const BODY_COLS = [0x5EE6AC, 0xFF9DB8, 0xFFE08A, 0x9BD8FF, 0xC9B8EF, 0xFF8A66];
-  const TIRE_COLS = [0xE8E8E8, 0x2A2D34, 0x8A6B4F];
   const SMOKE_COLS = [0xFF9DB8, 0xFFFFFF, 0x5EE6AC, 0x9BD8FF];
   const NAMES = ['SPEEDY', 'TURBO', 'ZOOMER', 'ROCKET', 'DASHER', 'BOLT', 'COMET', 'DRIFTER'];
   const hex = n => '#' + n.toString(16).padStart(6, '0');
 
-  let cfg = { name: '', number: 7, body: 0x5EE6AC, tire: 0xE8E8E8, smoke: 0xFF9DB8, draw: null, model: 'apex' };
+  let cfg = { name: '', body: 0x5EE6AC, smoke: 0xFF9DB8, model: 'apex' };
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
@@ -125,24 +124,13 @@
   }
 
   function carCfgForMesh() {
-    return { model: cfg.model, body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
-             stripe: 0xffffff, draw: $('drawCv') };
+    return { model: cfg.model, body: cfg.body, smoke: cfg.smoke, stripe: 0xffffff };
   }
   function carCfgForNet() {
-    return { model: cfg.model, body: cfg.body, tire: cfg.tire, smoke: cfg.smoke, number: cfg.number,
-             stripe: 0xffffff, draw: $('drawCv').toDataURL() };
+    return carCfgForMesh();
   }
   function netCfgToMesh(c, cb) {
-    const out = { model: c.model || 'apex', body: c.body, tire: c.tire, smoke: c.smoke, number: c.number, stripe: c.stripe || 0xffffff, draw: null };
-    if (!c.draw) return cb(out);
-    const img = new Image();
-    img.onload = () => {
-      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
-      cv.getContext('2d').drawImage(img, 0, 0);
-      out.draw = cv; cb(out);
-    };
-    img.onerror = () => cb(out);
-    img.src = c.draw;
+    cb({ model: c.model || 'apex', body: c.body, smoke: c.smoke, stripe: c.stripe || 0xffffff });
   }
 
   function show(id) {
@@ -175,7 +163,7 @@
   }
   function saveCfg() {
     try {
-      const slim = Object.assign({}, cfg); delete slim.draw;
+      const slim = Object.assign({}, cfg); delete slim.draw; delete slim.tire; delete slim.number;
       localStorage.setItem('fcg_cfg', JSON.stringify(slim));
     } catch (e) {}
   }
@@ -196,49 +184,18 @@
   function initGarage() {
     $('fName').value = cfg.name;
     $('fName').addEventListener('input', () => { cfg.name = $('fName').value.toUpperCase().slice(0, 10); saveCfg(); });
-    $('numVal').textContent = String(cfg.number).padStart(2, '0');
-    $('numMinus').onclick = () => { cfg.number = ((cfg.number + 98) % 99) + 1; $('numVal').textContent = String(cfg.number).padStart(2, '0'); saveCfg(); refreshHero(); };
-    $('numPlus').onclick = () => { cfg.number = (cfg.number % 99) + 1; $('numVal').textContent = String(cfg.number).padStart(2, '0'); saveCfg(); refreshHero(); };
     modelRow();
     swatchRow($('bodySw'), BODY_COLS, 'body');
-    swatchRow($('tireSw'), TIRE_COLS, 'tire');
     swatchRow($('smokeSw'), SMOKE_COLS, 'smoke');
     $('btnRandom').onclick = () => {
       cfg.body = BODY_COLS[Math.floor(Math.random() * BODY_COLS.length)];
-      cfg.tire = TIRE_COLS[Math.floor(Math.random() * TIRE_COLS.length)];
       cfg.smoke = SMOKE_COLS[Math.floor(Math.random() * SMOKE_COLS.length)];
-      cfg.number = 1 + Math.floor(Math.random() * 99);
       if (!cfg.name) { cfg.name = NAMES[Math.floor(Math.random() * NAMES.length)]; $('fName').value = cfg.name; }
-      $('numVal').textContent = String(cfg.number).padStart(2, '0');
       saveCfg();
       swatchRow($('bodySw'), BODY_COLS, 'body');
-      swatchRow($('tireSw'), TIRE_COLS, 'tire');
-      swatchRow($('smokeSw'), SMOKE_COLS, 'smoke');
+        swatchRow($('smokeSw'), SMOKE_COLS, 'smoke');
       refreshHero();
     };
-    // drawing
-    const cv = $('drawCv'), ctx = cv.getContext('2d');
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#FF5A6E'; ctx.lineWidth = 10;
-    let drawing = false, lx = 0, ly = 0;
-    function pos(e) {
-      const r = cv.getBoundingClientRect();
-      const p = e.touches ? e.touches[0] : e;
-      return [(p.clientX - r.left) / r.width * cv.width, (p.clientY - r.top) / r.height * cv.height];
-    }
-    function start(e) { drawing = true; [lx, ly] = pos(e); e.preventDefault(); }
-    function move(e) {
-      if (!drawing) return;
-      const [x, y] = pos(e);
-      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(x, y); ctx.stroke();
-      lx = x; ly = y; e.preventDefault();
-    }
-    function end() { drawing = false; refreshHero(); }
-    cv.addEventListener('mousedown', start); cv.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', end);
-    cv.addEventListener('touchstart', start, { passive: false });
-    cv.addEventListener('touchmove', move, { passive: false });
-    cv.addEventListener('touchend', end);
-    $('btnClearDraw').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); refreshHero(); };
 
     $('btnReady').onclick = onReady;
   }
@@ -437,8 +394,8 @@
       track: Q.get('track') || track,
       players: [
         { id: 'solo-me', name: myName(), car: carCfgForNet() },
-        { id: 'bot1', name: 'MIA', car: { model: 'comet', body: 0xFF9DB8, tire: 0xE8E8E8, smoke: 0xFFFFFF, number: 23, stripe: 0xffffff } },
-        { id: 'bot2', name: 'LEO', car: { model: 'ion', body: 0xFFE08A, tire: 0x2A2D34, smoke: 0x5EE6AC, number: 11, stripe: 0xFF5A6E } }
+        { id: 'bot1', name: 'MIA', car: { model: 'comet', body: 0xFF9DB8, smoke: 0xFFFFFF, stripe: 0xffffff } },
+        { id: 'bot2', name: 'LEO', car: { model: 'ion', body: 0xFFE08A, smoke: 0x5EE6AC, stripe: 0xFF5A6E } }
       ]
     };
   }
@@ -540,7 +497,7 @@
       }, 45000);
     }
   }
-  // net cfgs may carry dataURL drawings already; pass through as-is
+  // remote car cfgs arrive over the net as plain data
   function netStandings(s) { return s; }
 
   function fmtTime(t) {
@@ -719,13 +676,6 @@
       show('garage');
       $('garageSub').textContent = 'ROOM CODE SOLO · 3 RACERS';
       if (TEST.shot === 'garage') {
-        // test-only: scribble on the drawing pad so the hood decal is visible
-        const dc = $('drawCv').getContext('2d');
-        dc.fillStyle = '#fff'; dc.fillRect(0, 0, 999, 999);
-        dc.strokeStyle = '#FF5A6E'; dc.lineWidth = 10; dc.lineCap = 'round';
-        dc.beginPath(); dc.moveTo(30, 110); dc.bezierCurveTo(90, 20, 170, 190, 270, 80); dc.stroke();
-        dc.fillStyle = '#14171A'; dc.font = '900 64px "Archivo Black", sans-serif';
-        dc.textAlign = 'center'; dc.fillText('SAM', 150, 100);
         // render the pinned frame only after the GLB models are in
         FCG_car.loadModels(() => {
           if (Q.get('cam') === 'top') { camera.position.set(-2.2, 8.5, 4.2); camera.lookAt(-2.2, 0.6, 0); }
