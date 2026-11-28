@@ -582,7 +582,7 @@
   }
 
   // ---------- test hooks ----------
-  window.FCG = { race: () => race, startRace, leaveRace };
+  window.FCG = { race: () => race };
 
   window.addEventListener('DOMContentLoaded', () => {
     // wait briefly for webfonts so canvas textures (banner, tags, numbers) render in the right face
