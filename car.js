@@ -142,10 +142,10 @@
 
   // ---------- open-source model cars (Kenney Car Kit, CC0) ----------
   const MODELS = {
-    apex:  { file: 'assets/sedan-sports.glb',    label: 'APEX GT' },
-    comet: { file: 'assets/hatchback-sports.glb', label: 'COMET R' },
-    gp:    { file: 'assets/race.glb',            label: 'GP RACER' },
-    ion:   { file: 'assets/race-future.glb',     label: 'ION-X' }
+    apex:  { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/sedan-sports.glb',    label: 'APEX GT' },
+    comet: { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/hatchback-sports.glb', label: 'COMET R' },
+    gp:    { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/race.glb',            label: 'GP RACER' },
+    ion:   { file: 'https://cdn.jsdelivr.net/gh/gchahal1982/aura3d-cc0-assets@main/kenney/car-kit/race-future.glb',     label: 'ION-X' }
   };
   const _templates = {};
   let _loaded = false;
