@@ -257,8 +257,8 @@
     }
 
     if (!NIGHT) {
-    // mountain ring, snow on the tall peaks (flat-top mesas on desert)
-    for (let i = 0; i < 14; i++) {
+    // mountain ring, snow on the tall peaks (flat-top mesas on desert); none on RAINBOW ROAD: horizon is clouds + balloons
+    for (let i = 0; !SKY && i < 14; i++) {
       const a = i / 14 * Math.PI * 2 + 0.2;
       const r = 215 + ((i * 37) % 60);
       const h = 26 + ((i * 53) % 38);
@@ -294,9 +294,11 @@
     }
 
     // ---------- ground ----------
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(SKY ? 118 : 400, 48),
+    if (!SKY) {
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48),
       new THREE.MeshStandardMaterial({ color: def.ground, flatShading: true, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; root.add(ground);
+    }
 
     // ---------- track spline from the selected circuit ----------
     const ctrl = def.ctrl.map(p => new THREE.Vector3(p[0] * R, p[2], p[1] * R));
@@ -672,45 +674,36 @@
     // ---------- themed extras ----------
     if (THEME && THEME.id === 'sky') {
       const SKY_R = (function (s) { return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })(909);
-      // drifting cloud clusters below the road
+      // drifting cloud clusters: a sea below the road + fluffy puffs floating around the map
       const cloudM = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, flatShading: true, roughness: 1 });
       const clouds = [];
-      for (let i = 0; i < 26; i++) {
+      function cloudCluster(x, y, z, big) {
         const cl = new THREE.Group();
         const n = 3 + Math.floor(SKY_R() * 3);
         for (let k = 0; k < n; k++) {
-          const r = 2.2 + SKY_R() * 2.6;
+          const r = (2.2 + SKY_R() * 2.6) * (big ? 1.1 : 1);
           const s = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), cloudM);
-          s.position.set((SKY_R() - 0.5) * 6, (SKY_R() - 0.5) * 1.6, (SKY_R() - 0.5) * 5);
+          s.position.set((SKY_R() - 0.5) * 6 * (big ? 1.7 : 1), (SKY_R() - 0.5) * 1.6, (SKY_R() - 0.5) * 5 * (big ? 1.7 : 1));
           s.scale.y = 0.6; cl.add(s);
         }
-        cl.position.set((SKY_R() - 0.5) * 340, -5 - SKY_R() * 9, (SKY_R() - 0.5) * 340);
-        root.add(cl); clouds.push({ g: cl, v: 0.4 + SKY_R() * 0.7 });
+        cl.position.set(x, y, z);
+        root.add(cl); clouds.push({ g: cl, v: 0.4 + SKY_R() * 0.7, y: y, ph: SKY_R() * 6, bob: big });
       }
-      anim.push((dt) => { clouds.forEach(c => { c.g.position.x += dt * c.v; if (c.g.position.x > 190) c.g.position.x = -190; }); });
+      for (let i = 0; i < 34; i++) cloudCluster((SKY_R() - 0.5) * 340, -1.5 - SKY_R() * 5, (SKY_R() - 0.5) * 340, false);
+      // puffs floating around the map itself, hugging the ribbon's edges
+      for (let i = 0; i < 12; i++) {
+        const fp = frameAt(i / 12);
+        const sd = SKY_R() < 0.5 ? -1 : 1, dd = 21 + SKY_R() * 30;
+        cloudCluster(fp.p.x + fp.nx * sd * dd, fp.p.y - 4.5 + SKY_R() * 4, fp.p.z + fp.nz * sd * dd, true);
+      }
+      anim.push((dt, t) => {
+        clouds.forEach(c => {
+          c.g.position.x += dt * c.v * (c.bob ? 0.35 : 1);
+          if (c.g.position.x > 190) c.g.position.x = -190;
+          if (c.bob) c.g.position.y = c.y + Math.sin(t * 0.45 + c.ph) * 0.8;
+        });
+      });
 
-      // floating islands with trees, bobbing gently
-      const isle = [];
-      for (let i = 0; i < 9; i++) {
-        const ang = SKY_R() * Math.PI * 2, d = 45 + SKY_R() * 100;
-        const ix = Math.cos(ang) * d, iz = Math.sin(ang) * d;
-        if (!farFromTrack(ix, iz, 18)) continue;
-        const g2 = new THREE.Group();
-        const rock = new THREE.Mesh(new THREE.ConeGeometry(4.5 + SKY_R() * 2, 6 + SKY_R() * 3, 7),
-          new THREE.MeshStandardMaterial({ color: 0xC9B8A8, flatShading: true, roughness: 1 }));
-        rock.rotation.x = Math.PI; rock.position.y = -3; g2.add(rock);
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(4.6 + SKY_R() * 2, 4.9 + SKY_R() * 2, 1.1, 9),
-          new THREE.MeshStandardMaterial({ color: 0x6ECF7E, flatShading: true, roughness: 1 }));
-        g2.add(top);
-        g2.position.set(ix, 1 + SKY_R() * 7, iz);
-        root.add(g2); isle.push({ g: g2, y: g2.position.y, ph: SKY_R() * 6 });
-        const ox = (SKY_R() - 0.5) * 3, oz = (SKY_R() - 0.5) * 3;
-        tree(ix + ox, iz + oz, 0.8 + SKY_R() * 0.5); // adds one group to root; reparent onto the island
-        const tr = root.children.pop();
-        tr.position.set(ox, 0.55, oz); tr.rotation.y = ox * 2.1;
-        g2.add(tr);
-      }
-      anim.push((dt, t) => { isle.forEach(o => { o.g.position.y = o.y + Math.sin(t * 0.5 + o.ph) * 0.9; }); });
 
       // hot air balloons
       const balCols = [0xFF6B7A, 0xFFB84A, 0x5AB0FF, 0xC98FFF, 0x5EE6AC];
@@ -1220,8 +1213,8 @@
     }
     }
     if (!NIGHT) {
-    // rolling hills, two rings so the horizon has depth
-    for (let i = 0; i < 14; i++) {
+    // rolling hills, two rings so the horizon has depth (not on RAINBOW ROAD: clouds own the horizon there)
+    for (let i = 0; !SKY && i < 14; i++) {
       const a = i / 14 * Math.PI * 2 + 0.4, r = 91 + ((i * 41) % 46);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const hr = 15 + (i % 3) * 6;
@@ -1230,7 +1223,7 @@
         new THREE.MeshStandardMaterial({ color: DESERT ? (i % 2 ? 0xE3BD7A : 0xEFCF94) : (THEME ? (i % 2 ? THEME.hill1A : THEME.hill1B) : (i % 2 ? 0x35bd66 : 0x49d77c)), flatShading: true }));
       h.position.set(x, -5, z); h.scale.y = 0.45; root.add(h);
     }
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; !SKY && i < 10; i++) {
       const a = i / 10 * Math.PI * 2 + 0.9, r = 160 + ((i * 29) % 40);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const hr = 26 + (i % 3) * 9;
@@ -1270,7 +1263,7 @@
         }
       }
     }
-    if (!NIGHT) {
+    if (!NIGHT && !SKY) { // RAINBOW ROAD has no barriers: open edges, you fall off
     FENCE_SEGS.forEach(s => fenceRun(s[0], s[1], s[2]));
     }
 
@@ -1970,6 +1963,7 @@
     const WALL_LAT = TRACK_W / 2 + 0.94, FENCE_LAT = TRACK_W / 2 + 2.13;
     function barrierAt(t, side) {
       if (NIGHT) return WALL_LAT;
+      if (SKY) return null; // open edges: fall off, game.js pops you back
       for (let i = 0; i < FENCE_SEGS.length; i++) {
         const s = FENCE_SEGS[i];
         if (s[2] === side && t >= s[0] && t <= s[1]) return FENCE_LAT;
