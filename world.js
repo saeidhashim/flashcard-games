@@ -2736,6 +2736,39 @@
           pts.material.opacity = 0.7 + Math.sin(t * 1.8) * 0.25;
         });
       }
+      if (THEME && (THEME.id === 'ice' || THEME.id === 'volcano' || THEME.id === 'forest' || THEME.id === 'candy')) {
+        // ambient weather drifting over the track: snowfall / embers / leaves / sugar sparkles
+        const conf = {
+          ice:     { n: 170, size: 0.55, fall: 2.6, sway: 1.2, op: 0.95, cols: [[1, 1, 1], [0.85, 0.92, 1], [0.75, 0.86, 1]] },
+          volcano: { n: 110, size: 0.45, fall: -3.2, sway: 0.8, op: 0.9, cols: [[1, 0.48, 0.16], [1, 0.72, 0.29], [0.91, 0.29, 0.16]] },
+          forest:  { n: 160, size: 0.42, fall: 1.6, sway: 2.2, op: 0.95, cols: [[0.95, 0.85, 0.3], [0.9, 0.6, 0.18], [0.75, 0.9, 0.35]] },
+          candy:   { n: 120, size: 0.4, fall: 0.8, sway: 1.0, op: 0.9, cols: [[1, 1, 1], [1, 0.82, 0.9], [0.75, 0.95, 1]] }
+        }[THEME.id];
+        const n = conf.n, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), base = [], spd = [];
+        for (let i = 0; i < n; i++) {
+          const f = frameAt(i / n);
+          const lat = (Math.random() - 0.5) * (TRACK_W + 26);
+          const x = f.p.x + f.nx * lat, z = f.p.z + f.nz * lat;
+          base.push([x, z, f.p.y, Math.random() * 14]); spd.push(0.6 + Math.random() * 0.8);
+          pos.set([x, f.p.y + base[i][3], z], i * 3);
+          const c = conf.cols[i % conf.cols.length]; col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const pts = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: conf.size, transparent: true, opacity: conf.op, sizeAttenuation: true }));
+        root.add(pts);
+        anim.push((dt, t) => {
+          const a = g.attributes.position.array;
+          for (let i = 0; i < n; i++) {
+            const H = 14, ph = i * 1.7, s2 = spd[i];
+            const yy = (((base[i][3] - conf.fall * t * s2) % H) + H) % H;
+            a[i * 3] = base[i][0] + Math.sin(t * 0.9 * s2 + ph) * conf.sway;
+            a[i * 3 + 1] = base[i][2] + yy;
+            a[i * 3 + 2] = base[i][1] + Math.cos(t * 0.7 * s2 + ph) * conf.sway;
+          }
+          g.attributes.position.needsUpdate = true;
+        });
+      }
     })();
     return {
       id: def.id,
