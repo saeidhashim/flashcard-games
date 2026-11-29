@@ -149,6 +149,21 @@
         [-1.35, -0.70, 5], [-1.00, -1.00, 5], [-0.55, -1.18, 5.5]],
       mountains: []
     },
+    space: {
+      id: 'space', name: 'GALAXY GP', blurb: 'neon orbits & asteroid fields', theme: 'space',
+      fog: 0x14102E, ground: 0x14102E,
+      ctrl: [
+        [0.00, -1.30, 8], [0.70, -1.26, 8.5], [1.25, -1.00, 10],
+        [1.52, -0.55, 12], [1.50, -0.05, 14.5],
+        [1.20, 0.40, 17], [0.80, 0.72, 19],
+        [0.42, 0.55, 20], [0.55, 0.18, 21], [0.90, 0.38, 21.5],
+        [0.70, 0.80, 21], [0.30, 1.05, 20],
+        [-0.15, 0.95, 18], [-0.55, 0.65, 15.5],
+        [-0.95, 0.72, 13.5], [-1.28, 0.35, 12],
+        [-1.38, -0.15, 10.5], [-1.20, -0.62, 9],
+        [-0.80, -0.95, 8], [-0.42, -1.15, 7.5]],
+      mountains: []
+    },
     worldcup: {
       id: 'worldcup', name: 'WORLD CUP', blurb: 'the grand finale', theme: 'worldcup',
       fog: 0xBFE0FF, ground: 0x7CC46E,
@@ -174,7 +189,7 @@
     TRACK_W = def.id === 'worldcup' ? 18 : 16; // WORLD CUP is the widest track in the game
     const NIGHT = def.id === 'night';
     const DESERT = def.id === 'desert';
-    const SKY = def.id === 'rainbow'; // no ground clutter: it floats over a cloud sea
+    const SKY = def.id === 'rainbow' || def.id === 'space'; // no ground clutter: they float over clouds / through space
     // re-theme palettes: the classic look stays the default; Singapore (night) and
     // desert keep their own dedicated styles below
     const THEMES = {
@@ -459,7 +474,7 @@
         roadMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, map: rt, emissive: 0xFFFFFF, emissiveIntensity: 0.3, emissiveMap: rt, flatShading: true, roughness: 0.55, side: THREE.DoubleSide });
       }
       root.add(new THREE.Mesh(g, roadMat));
-      if (def.id !== 'park' && def.id !== 'rainbow' && def.id !== 'worldcup') { // THEME PARK + WORLD CUP float on pillars, RAINBOW ROAD floats over clouds
+      if (def.id !== 'park' && def.id !== 'rainbow' && def.id !== 'worldcup' && def.id !== 'space') { // THEME PARK + WORLD CUP float on pillars, RAINBOW ROAD over clouds, GALAXY GP through space
       const eg = new THREE.BufferGeometry();
       eg.setAttribute('position', new THREE.Float32BufferAttribute(epos, 3));
       eg.setIndex(eidx); eg.computeVertexNormals();
@@ -468,7 +483,7 @@
     })();
 
     // kerbs: continuous red-white segments, no gaps, following the elevation
-    const kerbR = new THREE.MeshStandardMaterial({ color: 0xff5a6e, flatShading: true, roughness: 1 });
+    const kerbR = new THREE.MeshStandardMaterial({ color: (THEME && THEME.id === 'space') ? 0x54E8FF : 0xff5a6e, flatShading: true, roughness: 1 });
     const kerbW = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
     const KLEN = 1.62, KN = Math.ceil(TRACK_LEN / KLEN);
     const kerbG = NIGHT ? new THREE.BoxGeometry(1.4, 0.12, KLEN + 0.12) : new THREE.BoxGeometry(1.05, 0.2, KLEN + 0.12);
@@ -892,6 +907,129 @@
         gl.position.copy(sun.position); gl.scale.set(70, 70, 1); root.add(gl);
       })();
     }
+    if (SPACE_SKY) {
+      // GALAXY GP: the road floats through deep space. Nebulae, a ringed planet, asteroid fields,
+      // blinking satellites and neon booster rings. Road stays the focus; everything sits well off it.
+      const SR = (function (s) { return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })(4242);
+      // nebula glow clouds
+      const nebCols = ['255,90,200', '90,200,255', '170,110,255', '255,170,90'];
+      nebCols.forEach((c, i) => {
+        const tex = circleTexture(ctx => {
+          const gr = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+          gr.addColorStop(0, 'rgba(' + c + ',.55)'); gr.addColorStop(1, 'rgba(' + c + ',0)');
+          ctx.fillStyle = gr; ctx.fillRect(0, 0, 256, 256);
+        });
+        for (let k = 0; k < 3; k++) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, fog: false, depthWrite: false, opacity: 0.8 }));
+          const a = (i * 3 + k) / 12 * Math.PI * 2 + SR();
+          sp.position.set(Math.cos(a) * 260, 20 + SR() * 90, Math.sin(a) * 260);
+          const sc = 120 + SR() * 110; sp.scale.set(sc, sc, 1); root.add(sp);
+        }
+      });
+      // extra bright stars
+      (function () {
+        const n = 400, pos = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          const r = 230 + SR() * 120, th = SR() * Math.PI * 2, ph = Math.acos(2 * SR() - 1);
+          pos[i * 3] = r * Math.sin(ph) * Math.cos(th); pos[i * 3 + 1] = r * Math.cos(ph) * 0.8; pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+        }
+        const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        root.add(new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xBFE8FF, size: 2.4, sizeAttenuation: true, transparent: true, opacity: 0.9, fog: false })));
+      })();
+      // ringed planet
+      (function () {
+        const pl = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(30, 20, 14), new THREE.MeshStandardMaterial({ color: 0xFF8A5C, flatShading: true, roughness: 1 }));
+        pl.add(body);
+        [[31.5, 0xFFC08A], [34, 0xE8704A], [27, 0xFFD9A8]].forEach((b, i) => {
+          const band = new THREE.Mesh(new THREE.CylinderGeometry(b[0] * (i === 2 ? 0.55 : 0.97), b[0] * (i === 2 ? 0.55 : 0.97), 3.2, 20, 1, true), new THREE.MeshStandardMaterial({ color: b[1], flatShading: true, roughness: 1, side: THREE.DoubleSide }));
+          band.position.y = (i - 1) * 9; pl.add(band);
+        });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(42, 62, 48), new THREE.MeshBasicMaterial({ color: 0xFFD9A8, side: THREE.DoubleSide, transparent: true, opacity: 0.75, fog: false }));
+        ring.rotation.x = Math.PI / 2.4; pl.add(ring);
+        const ring2 = new THREE.Mesh(new THREE.RingGeometry(65, 72, 48), new THREE.MeshBasicMaterial({ color: 0xFF9AC8, side: THREE.DoubleSide, transparent: true, opacity: 0.6, fog: false }));
+        ring2.rotation.x = Math.PI / 2.4; pl.add(ring2);
+        pl.position.set(-190, 60, -230); root.add(pl);
+        anim.push((dt) => { body.rotation.y += dt * 0.05; });
+      })();
+      // small blue planet + moon
+      (function () {
+        const p2 = new THREE.Mesh(new THREE.SphereGeometry(16, 16, 12), new THREE.MeshStandardMaterial({ color: 0x4FC8E8, flatShading: true, roughness: 1 }));
+        p2.position.set(-290, 130, 300); root.add(p2);
+        const mn = new THREE.Mesh(new THREE.IcosahedronGeometry(5, 1), new THREE.MeshStandardMaterial({ color: 0xE8E0FF, flatShading: true, roughness: 1 }));
+        root.add(mn);
+        anim.push((dt, t) => { mn.position.set(-290 + Math.cos(t * 0.2) * 30, 130 + Math.sin(t * 0.3) * 6, 300 + Math.sin(t * 0.2) * 30); });
+      })();
+      // asteroid fields beside the road
+      const astM = [0x6E5E9E, 0x8A7AB8, 0x5A4E88].map(c => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 }));
+      const rocks = [];
+      for (let i = 0; i < 46; i++) {
+        const f = frameAt((i / 46 + SR() * 0.01) % 1);
+        const sd = SR() < 0.5 ? -1 : 1, dd = TRACK_W / 2 + 9 + SR() * 38;
+        const x = f.p.x + f.nx * sd * dd, z = f.p.z + f.nz * sd * dd, y = f.p.y - 6 + SR() * 16;
+        if (!farFromTrack(x, z, TRACK_W / 2 + 7) && Math.abs(y - f.p.y) < 6) continue;
+        const r = 1.2 + SR() * 3.6;
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), astM[i % 3]);
+        m.scale.set(1, 0.7 + SR() * 0.5, 0.8 + SR() * 0.5); m.position.set(x, y, z);
+        root.add(m); rocks.push({ m: m, v: (SR() - 0.5) * 0.6, y: y, ph: SR() * 6 });
+      }
+      anim.push((dt, t) => { rocks.forEach(o => { o.m.rotation.x += dt * o.v; o.m.rotation.y += dt * o.v * 0.7; o.m.position.y = o.y + Math.sin(t * 0.5 + o.ph) * 0.6; }); });
+      // crystal spires floating off the road edge
+      for (let i = 0; i < 14; i++) {
+        const f = frameAt((i + 0.5) / 14);
+        const sd = i % 2 ? 1 : -1, dd = TRACK_W / 2 + 7 + SR() * 6;
+        const cg = new THREE.Group();
+        const cm = new THREE.MeshStandardMaterial({ color: [0xC98FFF, 0x7FE8FF, 0xFF8AD8][i % 3], emissive: [0x6A2FB0, 0x1A7A9A, 0x9A2A7A][i % 3], emissiveIntensity: 0.7, flatShading: true, roughness: 0.4 });
+        for (let k = 0; k < 3; k++) {
+          const c = new THREE.Mesh(new THREE.ConeGeometry(0.7 + k * 0.1, 3 + k * 1.6, 5), cm);
+          c.position.set((k - 1) * 0.9, (3 + k * 1.6) / 2 - 3, (k % 2) * 0.5); c.rotation.z = (k - 1) * 0.18; cg.add(c);
+        }
+        cg.position.set(f.p.x + f.nx * sd * dd, f.p.y - 1.5, f.p.z + f.nz * sd * dd); root.add(cg);
+      }
+      // satellites with blinking lights
+      const blinkers = [];
+      for (let i = 0; i < 6; i++) {
+        const f = frameAt((i + 0.25) / 6);
+        const sd = i % 2 ? -1 : 1, dd = TRACK_W / 2 + 22 + SR() * 16;
+        const sg = new THREE.Group();
+        sg.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: 0xDCDCEC, flatShading: true, metalness: 0.5, roughness: 0.5 })));
+        [-1, 1].forEach(w => {
+          const pn = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.1, 1.8), new THREE.MeshStandardMaterial({ color: 0x2F5FD0, flatShading: true, emissive: 0x1030A0, emissiveIntensity: 0.5 }));
+          pn.position.x = w * 3.4; sg.add(pn);
+        });
+        const dish = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.8, 8, 1, true), new THREE.MeshStandardMaterial({ color: 0xFFFFFF, flatShading: true, side: THREE.DoubleSide }));
+        dish.position.y = 1.6; sg.add(dish);
+        const lm = new THREE.MeshBasicMaterial({ color: 0xFF4D5E });
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 6), lm); lamp.position.y = 2.4; sg.add(lamp);
+        sg.position.set(f.p.x + f.nx * sd * dd, f.p.y + 4 + SR() * 8, f.p.z + f.nz * sd * dd); sg.rotation.y = SR() * 6;
+        root.add(sg); blinkers.push({ m: lm, ph: i, g: sg });
+      }
+      anim.push((dt, t) => { blinkers.forEach(b => { b.g.rotation.y += dt * 0.15; b.m.color.setHex(Math.sin(t * 4 + b.ph) > 0 ? 0xFF4D5E : 0x501820); }); });
+      // neon booster rings the road passes through
+      [0.12, 0.33, 0.52, 0.74, 0.92].forEach((tt, i) => {
+        const f = frameAt(tt);
+        const col = [0x54E8FF, 0xFF5AD0, 0xFFE066, 0x7CFF9A, 0x54E8FF][i];
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(TRACK_W / 2 + 3.2, 0.5, 8, 40),
+          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.1, flatShading: true }));
+        ring.position.set(f.p.x, f.p.y + TRACK_W / 2 + 0.4, f.p.z);
+        ring.rotation.order = 'YXZ'; ring.rotation.y = f.yaw + Math.PI / 2; ring.rotation.z = 0;
+        root.add(ring);
+        const ring2 = new THREE.Mesh(new THREE.TorusGeometry(TRACK_W / 2 + 3.2, 0.14, 6, 40), new THREE.MeshBasicMaterial({ color: 0xFFFFFF }));
+        ring2.position.copy(ring.position); ring2.rotation.copy(ring.rotation); ring2.scale.setScalar(1.06); root.add(ring2);
+        anim.push((dt, t) => { const k = 0.8 + Math.sin(t * 3 + i) * 0.3; ring.material.emissiveIntensity = k; });
+      });
+      // meteor streaks across the sky
+      const meteors = [];
+      for (let i = 0; i < 4; i++) {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.9, 16, 5), new THREE.MeshBasicMaterial({ color: 0xBFE8FF, transparent: true, opacity: 0.7, fog: false }));
+        root.add(m); meteors.push({ m: m, ph: i * 7.3, y: 70 + i * 14 });
+      }
+      anim.push((dt, t) => { meteors.forEach((o, i) => {
+        const u = ((t * 0.12 + o.ph) % 1);
+        o.m.position.set(-260 + u * 520, o.y - u * 60, -200 + i * 70);
+        o.m.rotation.z = -1.25; o.m.visible = u < 0.9;
+      }); });
+    }
     if (THEME && THEME.id === 'ice') {
       // falling snow
       (function () {
@@ -1264,37 +1402,6 @@
           sp.position.set(n[1], n[2], n[3]); sp.scale.set(n[4], n[5], 1); root.add(sp);
         });
       })();
-      // planets hanging in the sky
-      (function () {
-        const p1 = new THREE.Mesh(new THREE.SphereGeometry(17, 12, 10),
-          new THREE.MeshStandardMaterial({ color: 0xE88AC9, flatShading: true, fog: false }));
-        p1.position.set(-150, 74, -120); root.add(p1);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(26, 2.4, 6, 26),
-          new THREE.MeshStandardMaterial({ color: 0xC9B8EF, flatShading: true, fog: false }));
-        ring.position.copy(p1.position); ring.rotation.x = 1.2; ring.rotation.y = 0.4; root.add(ring);
-        const p2 = new THREE.Mesh(new THREE.SphereGeometry(10, 10, 8),
-          new THREE.MeshStandardMaterial({ color: 0x5EE6C9, flatShading: true, fog: false }));
-        p2.position.set(140, 92, 90); root.add(p2);
-        const p3 = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6),
-          new THREE.MeshStandardMaterial({ color: 0xFFE08A, flatShading: true, fog: false }));
-        p3.position.set(165, 78, 60); root.add(p3);
-      })();
-      // drifting asteroids
-      const rocks = [];
-      for (let i = 0; i < 10; i++) {
-        const a = i / 10 * Math.PI * 2 + 0.3, r = 70 + ((i * 41) % 90);
-        const x = Math.cos(a) * r, z = Math.sin(a) * r;
-        if (!farFromTrack(x, z, 14)) continue;
-        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6 + (i % 3), 0),
-          new THREE.MeshStandardMaterial({ color: 0x7A6FA8, flatShading: true }));
-        m.position.set(x, 13 + (i % 4) * 4.5, z); root.add(m); rocks.push(m);
-      }
-      anim.push((dt, t) => {
-        rocks.forEach((m, i) => {
-          m.rotation.x += dt * 0.4; m.rotation.y += dt * 0.3;
-          m.position.y = 13 + (i % 4) * 4.5 + Math.sin(t * 0.7 + i * 1.9) * 1.6;
-        });
-      });
     }
     if (THEME && THEME.id === 'beach') {
       // ocean out to the horizon + gentle bobbing buoys
@@ -2127,7 +2234,7 @@
       skid(f.p.x - f.nx * 2.6, f.p.y, f.p.z - f.nz * 2.6, -f.yaw + 0.25, 8);
     });
 
-    if (!NIGHT) {
+    if (!NIGHT && !SPACE_SKY) {
     // ground patches
     const patchCols = DESERT ? [0xE3BD7A, 0xEFCF94, 0xDBB26E] : (THEME ? THEME.patch : [0x35bd66, 0x49d77c, 0x3ecf6e]);
     for (let i = 0; i < 55; i++) {
@@ -2170,7 +2277,7 @@
         t.position.set(x, y + 0.25 + i * 0.5, z); root.add(t);
       }
     }
-    [0.10, 0.16, 0.27, 0.38, 0.49, 0.6, 0.71, 0.83, 0.94].forEach((t, i) => {
+    if (!SPACE_SKY) [0.10, 0.16, 0.27, 0.38, 0.49, 0.6, 0.71, 0.83, 0.94].forEach((t, i) => {
       const f = frameAt(t);
       const side = i % 2 ? 1 : -1;
       tireStack(f.p.x + f.nx * side * (TRACK_W / 2 + 3), f.p.y, f.p.z + f.nz * side * (TRACK_W / 2 + 3));
@@ -2214,7 +2321,7 @@
     });
 
     // spectator stand
-    if (!NIGHT) (function () {
+    if (!NIGHT && !SPACE_SKY) (function () {
       const t = 0.045, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
       const ox = p.x - (-tan.z) * (TRACK_W / 2 + 8), oz = p.z - tan.x * (TRACK_W / 2 + 8);
       const g = new THREE.Group();
@@ -2252,7 +2359,7 @@
       root.add(g);
     })();
 
-    if (!NIGHT) {
+    if (!NIGHT && !SPACE_SKY) {
     // floating balloons
     const balloonCols = [0xFF9DB8, 0xFFE08A, 0x5EE6AC, 0x9BD8FF, 0xFF8A66, 0xC9B8EF];
     for (let i = 0; i < 12; i++) {
@@ -2275,7 +2382,7 @@
     }
 
     // bunting across the track past the gantry
-    if (!NIGHT) (function () {
+    if (!NIGHT && !SPACE_SKY) (function () {
       const t = 0.025, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
       const nx = -tan.z, nz = tan.x, hl = TRACK_W / 2 + 1.2;
       const poleM = new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true });
@@ -2298,7 +2405,7 @@
     })();
 
     // confetti near the start line
-    (function () {
+    if (!SPACE_SKY) (function () {
       const p = curve.getPointAt(0.01);
       const cols = [0xFF5A6E, 0xFFE08A, 0x5EE6AC, 0x9BD8FF, 0xFF9DB8, 0xffffff];
       const cg = new THREE.PlaneGeometry(0.3, 0.3);
@@ -2318,7 +2425,7 @@
     })();
 
     // ferris wheel landmark (not on WORLD CUP: the stadium + trophy arch are the landmarks)
-    if (!NIGHT && def.id !== 'worldcup') (function () {
+    if (!NIGHT && def.id !== 'worldcup' && !SPACE_SKY) (function () {
       const t = 0.06, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
       const cx = p.x - (-tan.z) * 58, cz = p.z - tan.x * 58;
       const g = new THREE.Group();
