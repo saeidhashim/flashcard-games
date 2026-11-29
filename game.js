@@ -342,11 +342,15 @@
           this.phase = 'running';
           this._showCountdown('GO!');
           if (window.FCG_sound) FCG_sound.countGo(); this._say('start');
+          if (this.world.startLights) { this.world.startLights.go(); setTimeout(() => { if (this.world.startLights) this.world.startLights.hide(); }, 900); }
           setTimeout(() => { const c = this._el('countdown'); if (!c.classList.contains('deathcd')) c.style.display = 'none'; }, 700);
         } else {
           const nn = String(Math.max(1, n));
           this._showCountdown(nn);
-          if (nn !== this._lastCdShown) { this._lastCdShown = nn; if (window.FCG_sound) FCG_sound.countTick(); }
+          if (nn !== this._lastCdShown) {
+            this._lastCdShown = nn; if (window.FCG_sound) FCG_sound.countTick();
+            if (this.world.startLights) this.world.startLights.set(nn === '3' ? 2 : nn === '2' ? 4 : 5);
+          }
         }
       }
 
