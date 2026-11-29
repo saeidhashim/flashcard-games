@@ -429,29 +429,32 @@
     }
 
     _wireTouch() {
-      const joy = document.getElementById('joy'), knob = document.getElementById('knob');
+      const wheel = document.getElementById('wheel');
       const t = this.touch;
-      if (joy && knob) {
+      if (wheel) {
         let pid = null;
-        const setKnob = dx => {
-          knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), -50%)';
-          t.steer = Math.max(-1, Math.min(1, dx / 44));
+        const MAX = 120; // degrees of wheel turn each way
+        const apply = (a, snap) => {
+          wheel.style.transition = snap ? 'transform .18s ease-out' : 'none';
+          wheel.style.transform = 'rotate(' + a + 'deg)';
+          t.steer = a / MAX;
         };
-        joy.addEventListener('pointerdown', e => {
-          pid = e.pointerId; joy.setPointerCapture(pid);
-          const r = joy.getBoundingClientRect();
-          setKnob(Math.max(-44, Math.min(44, e.clientX - (r.left + r.width / 2))));
-          e.preventDefault();
+        const fromEvent = e => {
+          const r = wheel.getBoundingClientRect();
+          const dx = e.clientX - (r.left + r.width / 2);
+          return Math.max(-MAX, Math.min(MAX, dx / (r.width / 2) * MAX));
+        };
+        wheel.addEventListener('pointerdown', e => {
+          pid = e.pointerId; wheel.setPointerCapture(pid);
+          apply(fromEvent(e)); e.preventDefault();
         });
-        joy.addEventListener('pointermove', e => {
+        wheel.addEventListener('pointermove', e => {
           if (e.pointerId !== pid) return;
-          const r = joy.getBoundingClientRect();
-          setKnob(Math.max(-44, Math.min(44, e.clientX - (r.left + r.width / 2))));
-          e.preventDefault();
+          apply(fromEvent(e)); e.preventDefault();
         });
-        const end = e => { if (e.pointerId === pid) { pid = null; t.steer = 0; knob.style.transform = 'translate(-50%,-50%)'; } };
-        joy.addEventListener('pointerup', end);
-        joy.addEventListener('pointercancel', end);
+        const end = e => { if (e.pointerId === pid) { pid = null; apply(0, true); } };
+        wheel.addEventListener('pointerup', end);
+        wheel.addEventListener('pointercancel', end);
       }
       const pedal = (id, flag) => {
         const el = document.getElementById(id);
