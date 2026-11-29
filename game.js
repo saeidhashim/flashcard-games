@@ -27,10 +27,8 @@
       this.mcq = null; // { q, cooldownUntil, answered }
       this.smoke = new FCG_car.Smoke(o.scene, 60);
       this.keys = {};
-      this.touch = { steer: 0, up: false, down: false, hb: false, nitro: false };
+      this.touch = { steer: 0, up: false, down: false, hb: false };
       this._wireTouch();
-      this.nitro = { left: 0, cd: 0 };
-      this._nitroHeld = false;
       this._blasts = [];
       this._camJolt = 0;
       this.mines = [];
@@ -231,14 +229,14 @@
       if (!p || p.kind !== 'remote') return;
       p.tx = s.x; p.tz = s.z; p.ty = s.y || 0; p.tyaw = s.yaw; p.tspeed = s.v || 0;
       p.t = s.t; p.lap = s.lap; p.finished = !!s.f; p.finishTime = s.time || 0;
-      p.nitroOn = !!s.nb; p.bl = s.bl || 0;
+      p.bl = s.bl || 0;
       p.hasRemote = true;
     }
     localState() {
       const m = this.me;
       return { x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), y: +m.pos.y.toFixed(2), yaw: +m.yaw.toFixed(3),
                v: +m.speed.toFixed(1), t: +m.t.toFixed(4), lap: m.lap, f: m.finished, time: +m.finishTime.toFixed(2),
-               nb: (this.nitro.left > 0 ? 1 : 0), bl: m.blastN || 0 };
+               bl: m.blastN || 0 };
     }
     // ---------- race commentary ----------
     // Fixed, name-free commentary line set. Every spoken line has a stable id so a
@@ -265,6 +263,7 @@
       const text = (FCG_Race.LINES())[id];
       if (!text || id === this.comm.last) return;
       this.comm.last = id;
+      (window.__commlog = window.__commlog || []).push(id + '@' + this.elapsed.toFixed(1));
       const el = this._el('commentary');
       if (el) { el.textContent = text; el.classList.add('on'); this.comm.hide = 3.0; }
       if (window.FCG_sound) {
@@ -359,11 +358,6 @@
       this._tickCommentary(dt);
       if (running && this.mode === 'death') this._tickDeath(dt);
 
-      if (this.nitro.left > 0) {
-        this.nitro.left = Math.max(0, this.nitro.left - dt);
-        if (this.nitro.left === 0) this.nitro.cd = 5;
-      } else if (this.nitro.cd > 0) this.nitro.cd = Math.max(0, this.nitro.cd - dt);
-      this._nitroHud();
       // finish fireworks: bright shell bursts over the track ahead
       if (this._fireworks > 0) {
         this._fireworks -= dt;
@@ -557,8 +551,6 @@
       if (this._fx && !this._fxFired && this.phase === 'running' && this.elapsed > 8.2) {
         this._fxFired = true;
         if (this._fx === 'boost') { this.me.boost = 6; this._banner('BOOST!', 'small'); if (window.FCG_sound) FCG_sound.boost(); }
-        if (this._fx === 'nitro') { this.nitro.left = 6; this._banner('NITRO!', 'small'); }
-        if (this._fx === 'nitrocd') { this.nitro.cd = 3.6; }
         if (this._fx === 'finallap') this._banner('FINAL LAP!', 'big');
         if (this._fx === 'fw') this._fireworks = 5;
         if (this._fx === 'streak') this._banner('STREAK x3!', 'small');
@@ -599,7 +591,7 @@
         el.addEventListener('pointerdown', e => { t[flag] = true; try { el.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); });
         ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, () => { t[flag] = false; }));
       };
-      pedal('btnGas', 'up'); pedal('btnBrake', 'down'); pedal('btnDrift', 'hb'); pedal('btnNitro', 'nitro');
+      pedal('btnGas', 'up'); pedal('btnBrake', 'down'); pedal('btnDrift', 'hb');
     }
 
     _updateLocal(p, dt, running) {
@@ -611,13 +603,6 @@
       const left = k['a'] || k['arrowleft'], right = k['d'] || k['arrowright'];
       let steer = (left ? -1 : 0) + (right ? 1 : 0);
       if (t.steer) steer = t.steer;
-      const nk = !!(k['shift'] || k['n'] || t.nitro);
-      if (nk && !this._nitroHeld && this.nitro.cd <= 0 && this.nitro.left <= 0) {
-        this.nitro.left = 2;
-        this._banner('NITRO!', 'small');
-        if (window.FCG_sound) FCG_sound.boost();
-      }
-      this._nitroHeld = nk;
       this._drive(p, dt, up, down, steer, hb);
     }
 
@@ -817,22 +802,6 @@
       p.group.add(pl);
     }
 
-    _nitroHud() {
-      const el = this._el('nitroPill');
-      const btn = this._el('btnNitro');
-      if (this.nitro.left > 0) {
-        if (el) { el.textContent = 'NITRO!!'; el.className = 'on'; }
-        if (btn) { btn.textContent = 'NITRO!'; btn.classList.remove('cd'); }
-      } else if (this.nitro.cd > 0) {
-        const s = Math.ceil(this.nitro.cd) + 's';
-        if (el) { el.textContent = 'NITRO · ' + s; el.className = 'cd'; }
-        if (btn) { btn.textContent = s; btn.classList.add('cd'); }
-      } else {
-        if (el) { el.textContent = 'NITRO READY · SHIFT'; el.className = ''; }
-        if (btn) { btn.textContent = 'NITRO'; btn.classList.remove('cd'); }
-      }
-    }
-
     _updateRemote(p, dt) {
       if (!p.hasRemote) return;
       if (p.blSeen == null) p.blSeen = 0;
@@ -840,11 +809,6 @@
         p.blSeen = p.bl;
         this._blast(p.pos.x, p.pos.y + 0.2, p.pos.z);
         this._crack(p);
-      }
-      if (p.nitroOn && Math.random() < 0.55) {
-        const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-        this.smoke.emit(p.pos.x - fx * 2.2, p.pos.y + 0.35, p.pos.z - fz * 2.2, 0x7EC8FF, 0.5);
-        this.smoke.emit(p.pos.x - fx * 1.9, p.pos.y + 0.3, p.pos.z - fz * 1.9, 0xFFB347, 0.4);
       }
       if (p.carCfg && p.carCfg.model === 'vanta' && p.speed > 16 && Math.random() < 0.5) {
         const fx2 = Math.sin(p.yaw), fz2 = Math.cos(p.yaw);
@@ -867,13 +831,12 @@
     _drive(p, dt, up, down, steer, hb) {
       if (p.boost == null) p.boost = 0;
       if (p.boost > 0) p.boost -= dt;
-      const nitro = p === this.me && this.nitro && this.nitro.left > 0;
-      const boosting = p.boost > 0 || nitro;
+      const boosting = p.boost > 0;
       if (p.startBoost == null) p.startBoost = 0;
       if (p.startBoost > 0) p.startBoost -= dt;
       const sb = p.startBoost > 0 ? 1 : 0; // subtle opening rubber-band for back rows
-      const maxF = nitro ? MAXF * 1.5 : (boosting ? MAXF * 1.32 : MAXF * (1 + 0.1 * sb));
-      const acc = nitro ? ACC * 2.3 : (boosting ? ACC * 1.8 : ACC * (1.35 - 0.35 * Math.min(1, p.speed / MAXF)) * (1 + 0.5 * sb));
+      const maxF = boosting ? MAXF * 1.32 : MAXF * (1 + 0.1 * sb);
+      const acc = boosting ? ACC * 1.8 : ACC * (1.35 - 0.35 * Math.min(1, p.speed / MAXF)) * (1 + 0.5 * sb);
       if (up || boosting) p.speed += acc * dt * Math.max(0, 1 - p.speed / maxF);
       else if (down) {
         if (p.speed > 0.5) p.speed -= BRK * dt;
@@ -958,10 +921,6 @@
       }
       if (boosting && Math.random() < 0.45) {
         this.smoke.emit(p.pos.x - fx * 2.1, p.pos.y + 0.4, p.pos.z - fz * 2.1, p.carCfg.smoke || 0xffffff, 0.65);
-      }
-      if (nitro && Math.random() < 0.85) {
-        this.smoke.emit(p.pos.x - fx * 2.3, p.pos.y + 0.35, p.pos.z - fz * 2.3, 0x7EC8FF, 0.55);
-        this.smoke.emit(p.pos.x - fx * 2.0, p.pos.y + 0.3, p.pos.z - fz * 2.0, 0xFFB347, 0.45);
       }
       // VANTA GT: short exhaust fire trail at speed
       if (p.carCfg && p.carCfg.model === 'vanta' && p.speed > 16 && Math.random() < 0.5) {
@@ -1092,7 +1051,7 @@
           let dd = Math.abs(m.t - pk.t); dd = Math.min(dd, 1 - dd);
           if (dd < 0.007) {
             this.scene.remove(pk.mesh); d.packs.splice(i, 1);
-            this.nitro.left = 5; this.nitro.cd = 0;
+            this.me.boost = 5;
             this._banner('BOOST PACK!', 'small');
             this._say('boost');
             if (window.FCG_sound && FCG_sound.boost) FCG_sound.boost();
