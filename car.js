@@ -262,6 +262,103 @@
     return g;
   }
 
+
+  // ---------- SOLARIS GT: in-house golden champion hypercar (5-win unlock, no external asset) ----------
+  function makeChampion(cfg) {
+    const AMBER = 0xFFB300;
+    const g = new THREE.Group();
+    const gold = new THREE.MeshStandardMaterial({ color: 0xE2A20E, flatShading: true, roughness: 0.3, metalness: 0.2, emissive: 0x4A3405 });
+    const ink = new THREE.MeshStandardMaterial({ color: 0x0E1013, flatShading: true, roughness: 0.5 });
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x1B2740, flatShading: true, roughness: 0.1, metalness: 0.4 });
+    const amber = new THREE.MeshBasicMaterial({ color: AMBER });
+
+    // low, wide, long hull
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.36, 4.8), gold); body.position.y = 0.48; g.add(body);
+    // sharp dropping nose
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.18, 1.45), gold);
+    nose.position.set(0, 0.55, 2.45); nose.rotation.x = 0.27; g.add(nose);
+    // front splitter + canards
+    const spl = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.07, 0.6), ink); spl.position.set(0, 0.28, 2.75); g.add(spl);
+    [-1, 1].forEach(sd => {
+      const can2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.32), ink);
+      can2.position.set(sd * 1.1, 0.42, 2.5); can2.rotation.z = sd * -0.2; g.add(can2);
+    });
+    // full-width warm front light bar
+    const lbar = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0xFFF3D0 }));
+    lbar.position.set(0, 0.46, 3.22); g.add(lbar);
+    // champion #1 roundel on the nose
+    const rcv = document.createElement('canvas'); rcv.width = 256; rcv.height = 256;
+    const rctx = rcv.getContext('2d');
+    rctx.beginPath(); rctx.arc(128, 128, 120, 0, Math.PI * 2);
+    rctx.fillStyle = '#0E1013'; rctx.fill();
+    rctx.lineWidth = 10; rctx.strokeStyle = '#F5B301'; rctx.stroke();
+    rctx.fillStyle = '#F5B301'; rctx.font = '900 150px "Archivo Black", "Arial Black", sans-serif';
+    rctx.textAlign = 'center'; rctx.textBaseline = 'middle'; rctx.fillText('1', 128, 138);
+    const rtex = new THREE.CanvasTexture(rcv); rtex.encoding = THREE.sRGBEncoding;
+    const roundel = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24),
+      new THREE.MeshStandardMaterial({ map: rtex, transparent: true, roughness: 0.35, metalness: 0.2 }));
+    roundel.position.set(0, 0.695, 2.45); roundel.rotation.x = -Math.PI / 2 + 0.22; g.add(roundel);
+    // cab-forward teardrop canopy
+    const can = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.34, 1.7), glassM);
+    can.position.set(0, 0.82, 0.15); can.rotation.x = -0.06; g.add(can);
+    // shark fin with glowing amber spine (signature silhouette)
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 1.1), ink); fin.position.set(0, 1.0, -1.0); g.add(fin);
+    const finGlow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 1.1), amber); finGlow.position.set(0, 1.22, -1.0); g.add(finGlow);
+    // side intake blades + amber edge line + skirt glow
+    [-1, 1].forEach(sd => {
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 1.2), ink);
+      bl.position.set(sd * 1.06, 0.55, -0.5); g.add(bl);
+      const ne = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.2), amber);
+      ne.position.set(sd * 1.13, 0.72, -0.5); g.add(ne);
+      const sk = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 4.4), amber);
+      sk.position.set(sd * 1.09, 0.28, 0.1); g.add(sk);
+    });
+    // rear deck + tall GT wing, black with gold endplates + amber underside
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 0.9), gold); deck.position.set(0, 0.7, -2.0); g.add(deck);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.07, 0.6), ink); wing.position.set(0, 1.25, -2.45); g.add(wing);
+    [-1.16, 1.16].forEach(x => {
+      const ep = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.4, 0.6), gold); ep.position.set(x, 1.25, -2.45); g.add(ep);
+    });
+    const wne = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.035, 0.06), amber); wne.position.set(0, 1.2, -2.18); g.add(wne);
+    [-0.85, 0.85].forEach(x => {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.5, 0.09), ink); st.position.set(x, 0.98, -2.45); g.add(st);
+    });
+    // diffuser + quad exhausts + amber rear light bar
+    const dif = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.24, 0.32), ink); dif.position.set(0, 0.3, -2.5); g.add(dif);
+    [-0.6, -0.3, 0.3, 0.6].forEach(x => {
+      const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 8), ink);
+      ex.rotation.x = Math.PI / 2; ex.position.set(x, 0.42, -2.56); g.add(ex);
+    });
+    const rbar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.07, 0.06), new THREE.MeshBasicMaterial({ color: 0xFF9500 }));
+    rbar.position.set(0, 0.6, -2.52); g.add(rbar);
+
+    // wheels: dark tire + metallic gold rim ring
+    const wheelG = new THREE.CylinderGeometry(0.52, 0.52, 0.42, 14);
+    const wm = new THREE.MeshStandardMaterial({ color: 0x14171F, flatShading: true, roughness: 0.85 });
+    const wheels = [], steerWheels = [];
+    [[-1.08, 1.55, true], [1.08, 1.55, true], [-1.08, -1.55, false], [1.08, -1.55, false]].forEach(p => {
+      const sg = new THREE.Group(); sg.position.set(p[0], 0.52, p[1]);
+      const sp = new THREE.Group(); sg.add(sp);
+      const w = new THREE.Mesh(wheelG, wm); w.rotation.z = Math.PI / 2; sp.add(w);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.06, 6, 18), amber);
+      ring.rotation.y = Math.PI / 2; ring.position.x = Math.sign(p[0]) * 0.22; sp.add(ring);
+      g.add(sg); wheels.push(sp);
+      if (p[2]) steerWheels.push(sg);
+    });
+
+    // warm amber underglow + soft blob shadow
+    const ug = new THREE.Mesh(new THREE.CircleGeometry(2.5, 20),
+      new THREE.MeshBasicMaterial({ color: AMBER, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ug.rotation.x = -Math.PI / 2; ug.scale.set(1, 1.35, 1); ug.position.y = 0.05; g.add(ug);
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16),
+      new THREE.MeshBasicMaterial({ color: 0x14171A, transparent: true, opacity: 0.22 }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.045 - 0.5; g.add(sh);
+    g.userData.shadow = sh;
+    g.userData.wheels = wheels;
+    g.userData.steerWheels = steerWheels;
+    return g;
+  }
+
   // ---------- Kerala-style number plate (white plate, black bold text) ----------
   function plateMesh(text, wide) {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
@@ -313,7 +410,8 @@
     scooter:    { file: CDN + 'mini-skate/scooter.glb',      label: 'SCOOTER', bodyNames: ['scooter'], size: 3.6 },
     skateboard: { file: CDN + 'mini-skate/skateboard.glb',   label: 'SKATEBOARD', bodyNames: ['skateboard'], size: 3.4 },
     bike:       { procedural: true,                            label: 'MOTORBIKE' },
-    vanta:      { procedural: true, hyper: true,               label: 'VANTA GT' }
+    vanta:      { procedural: true, hyper: true,               label: 'VANTA GT' },
+    solaris:    { procedural: true, champion: true,            label: 'SOLARIS GT' }
   };
   const _templates = {};
   let _loaded = false;
@@ -376,6 +474,11 @@
 
   // cfg: { model, body, smoke }
   function makeModelCar(cfg) {
+    if (MODELS[cfg.model] && MODELS[cfg.model].champion) {
+      const cg = makeChampion(cfg);
+      attachPlates(cg, (cfg.plate || '').trim().toUpperCase());
+      return cg;
+    }
     if (MODELS[cfg.model] && MODELS[cfg.model].hyper) {
       const hg = makeHyper(cfg);
       attachPlates(hg, (cfg.plate || '').trim().toUpperCase());
