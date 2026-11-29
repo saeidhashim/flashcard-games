@@ -67,18 +67,6 @@
         [-1.25, 0.75, 4], [-1.45, 0.25, 2], [-1.30, -0.35, 1], [-0.85, -0.85, 0], [-0.40, -1.15, 0]],
       mesas: [[46, -40, 30, 22], [-52, -30, 22, 15], [58, 38, 26, 18], [-40, 55, 20, 13], [6, 66, 16, 10]]
     },
-    cones: {
-      id: 'cones', name: 'COSMO ALLEY', blurb: 'dodge the tire stacks', theme: 'space',
-      fog: 0xA594E0, ground: 0x6A5FB8,
-      ctrl: [
-        [0, -1.3, 0], [0.95, -1.18, 0.5], [1.45, -0.75, 1], [1.55, -0.25, 1.5],
-        [1.35, 0.35, 1.5], [0.95, 0.72, 1], [0.3, 1.12, 0.5], [-0.45, 1.18, 0],
-        [-1.15, 0.92, 0], [-1.5, 0.45, 0.5], [-1.42, -0.3, 1], [-1.05, -0.72, 0.5],
-        [-0.55, -1.05, 0.2]],
-      mountains: [[-4, -2, 30, 20], [-58, 48, 24, 15], [55, 55, 22, 13]],
-      obstacles: [[0.09, 0.3], [0.20, -0.35], [0.32, 0.05], [0.44, 0.35], [0.56, -0.3],
-                  [0.67, 0.25], [0.79, -0.25], [0.90, 0.3]]
-    },
     night: {
       id: 'night', name: 'SINGAPORE', blurb: 'night street circuit',
       fog: 0x0A0E2A, ground: 0x14503C,
@@ -140,7 +128,7 @@
 
   function buildWorld(scene, trackId) {
     const def = TRACKS[trackId] || TRACKS.canyon;
-    TRACK_W = def.id === 'cones' ? 5.5 : 16; // one very tough single lane; three lanes elsewhere
+    TRACK_W = 16;
     const NIGHT = def.id === 'night';
     const DESERT = def.id === 'desert';
     const SKY = def.id === 'rainbow'; // no ground clutter: it floats over a cloud sea
