@@ -413,7 +413,7 @@
     bike:       { procedural: true,                            label: 'MOTORBIKE' },
     vanta:      { procedural: true, hyper: true,               label: 'VANTA GT' },
     solaris:    { procedural: true, champion: true,            label: 'SOLARIS GT' },
-    jet:        { b64: ['car4.json', 'car5.json', 'car6.json', 'car7.json'], label: 'FIGHTER JET', bodyNames: ['zzz_none'], size: 4.8 }
+    jet:        { b64: ['car4.json', 'car5.json', 'car6.json', 'car7.json', 'car8.json', 'car9.json'], label: 'FIGHTER JET', bodyNames: ['zzz_none'], size: 4.8 }
   };
   const _templates = {};
   let _loaded = false;
