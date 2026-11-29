@@ -2769,6 +2769,45 @@
           g.attributes.position.needsUpdate = true;
         });
       }
+      // ---------- themed GLB props: base64-packed models placed along the road (DESERT: camel herd + palm oasis) ----------
+      (function () {
+        if (typeof THREE.GLTFLoader !== 'function') return;
+        const CFG = {
+          desert: [
+            { files: ['prop-camel1.json', 'prop-camel2.json', 'prop-camel3.json', 'prop-camel4.json'], size: 2.7, ground: true, spots: [
+              [0.055, 1, 11, 0.5], [0.065, 1, 14, -0.4], [0.08, -1, 12, 1.1],
+              [0.86, 1, 11, 2.9], [0.87, 1, 14, 3.5], [0.93, -1, 12, 2.3], [0.94, -1, 15, 1.6]] },
+            { files: ['prop-palm1.json', 'prop-palm2.json', 'prop-palm3.json', 'prop-palm4.json'], size: 7.5, ground: true, pick: 'PalmTree_2', spots: [
+              [0.02, -1, 14, 0], [0.12, 1, 15, 1.1], [0.85, -1, 14, 2.3], [0.95, 1, 15, 0.7], [0.35, 1, 13, 0.4], [0.62, -1, 14, 2.9]] }
+          ]
+        }[def.id];
+        if (!CFG) return;
+        const loader = new THREE.GLTFLoader();
+        CFG.forEach(kind => {
+          Promise.all(kind.files.map(u => fetch(u).then(r => r.json())))
+            .then(parts => {
+              const b64 = parts.map(p => p.data).join(''), bin = atob(b64), u8 = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+              loader.parse(u8.buffer, '', gltf => {
+                let src = gltf.scene;
+                if (kind.pick) { let f0 = null; src.traverse(o => { if (!f0 && o.name === kind.pick) f0 = o; }); if (f0) src = f0; }
+                const box = new THREE.Box3().setFromObject(src);
+                const ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+                const k = kind.size / (sz.y || 1);
+                kind.spots.forEach(sp => {
+                  const f = frameAt(sp[0] % 1), g = new THREE.Group(), m = src.clone(true);
+                  m.scale.setScalar(k);
+                  m.position.set(-ctr.x * k, -box.min.y * k - 0.05, -ctr.z * k);
+                  g.add(m);
+                  g.position.set(f.p.x + f.nx * sp[1] * sp[2], kind.ground ? 0 : f.p.y, f.p.z + f.nz * sp[1] * sp[2]);
+                  g.rotation.y = sp[3];
+                  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+                  root.add(g);
+                });
+              }, () => {});
+            }).catch(() => {});
+        });
+      })();
     })();
     return {
       id: def.id,
