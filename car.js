@@ -409,6 +409,7 @@
     tractor:    { file: CDN + 'car-kit/tractor.glb',         label: 'TRACTOR' },
     scooter:    { file: CDN + 'mini-skate/scooter.glb',      label: 'SCOOTER', bodyNames: ['scooter'], size: 3.6 },
     skateboard: { file: CDN + 'mini-skate/skateboard.glb',   label: 'SKATEBOARD', bodyNames: ['skateboard'], size: 3.4 },
+    f1pro:      { b64: true,                                   label: 'F1 PRO',   size: 4.6 },
     bike:       { procedural: true,                            label: 'MOTORBIKE' },
     vanta:      { procedural: true, hyper: true,               label: 'VANTA GT' },
     solaris:    { procedural: true, champion: true,            label: 'SOLARIS GT' }
@@ -423,10 +424,20 @@
     const fin = () => { if (--left === 0) { _loaded = true; done && done(); } };
     const loader = new THREE.GLTFLoader();
     keys.forEach(k => {
-      loader.load(MODELS[k].file,
-        gltf => { try { normalizeModel._size = MODELS[k].size; _templates[k] = normalizeModel(gltf.scene); normalizeModel._size = null; } catch (e) { console.log('CARDBG normalize fail', k, String(e)); } fin(); },
-        undefined,
-        err => { console.log('CARDBG load fail', k, String(err && err.message || err)); fin(); });
+      const onload = gltf => { try { normalizeModel._size = MODELS[k].size; _templates[k] = normalizeModel(gltf.scene); normalizeModel._size = null; } catch (e) { console.log('CARDBG normalize fail', k, String(e)); } fin(); };
+      const onerr = err => { console.log('CARDBG load fail', k, String(err && err.message || err)); fin(); };
+      if (MODELS[k].b64) {
+        // GLB packed as base64 across car1..3.json (GitHub upload endpoint rejects binaries)
+        Promise.all(['car1.json', 'car2.json', 'car3.json'].map(u => fetch(u).then(r => r.json())))
+          .then(parts => {
+            const b64 = parts.map(p => p.data).join('');
+            const bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+            for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+            loader.parse(u8.buffer, '', onload, onerr);
+          }).catch(onerr);
+      } else {
+        loader.load(MODELS[k].file, onload, undefined, onerr);
+      }
     });
   }
   function normalizeModel(root) {
@@ -514,14 +525,14 @@
         } else {
           o.material.color.set(cfg.body);
         }
-      } else if (n.indexOf('wheel') === 0) {
+      } else if (n.indexOf('wheel') === 0 || (n.indexOf('_wheel_') >= 0 && n.indexOf('steering') < 0)) {
         // the GLB wheels are a single textured mesh; recolor solid dark
         o.material.map = null;
         o.material.color.set(0x2A2D34);
         o.material.needsUpdate = true;
         o.rotation.order = 'YXZ';
         wheels.push(o);
-        if (n.indexOf('front') >= 0) steerWheels.push(o);
+        if (n.indexOf('front') >= 0 || n.indexOf('_fl') >= 0 || n.indexOf('_fr') >= 0) steerWheels.push(o);
       }
     });
     // soft blob shadow
