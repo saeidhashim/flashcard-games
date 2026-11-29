@@ -16,12 +16,14 @@
   function setRaceWins(n) { try { localStorage.setItem('fcg_wins', String(n)); } catch (e) {} }
   if (Q.get('wins')) setRaceWins(parseInt(Q.get('wins'), 10) || 0); // test hook
   function vantaUnlocked() { return raceWins() >= 3; }
+  function solarisUnlocked() { return raceWins() >= 5; }
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
-    if (Q.get('model') && FCG_car.MODELS[Q.get('model')] && (Q.get('model') !== 'vanta' || vantaUnlocked())) cfg.model = Q.get('model');
+    if (Q.get('model') && FCG_car.MODELS[Q.get('model')] && (Q.get('model') !== 'vanta' || vantaUnlocked()) && (Q.get('model') !== 'solaris' || solarisUnlocked())) cfg.model = Q.get('model');
     if (Q.get('plate')) cfg.plate = Q.get('plate').toUpperCase().slice(0, 13);
     if (cfg.model === 'vanta' && !vantaUnlocked()) cfg.model = 'apex';
+    if (cfg.model === 'solaris' && !solarisUnlocked()) cfg.model = 'apex';
   } catch (e) {}
 
   // ---------- three.js boot ----------
@@ -376,6 +378,7 @@
     if (id !== 'garage') previewModel = null;
     document.body.dataset.screen = id;
     screen = id;
+    if (id === 'race') setWins(getWins());
     ['home', 'garage', 'lobby', 'race', 'results'].forEach(s => $(s).classList.toggle('on', s === id));
     if (id === 'garage' || id === 'lobby') {
       camera.position.set(3.4, 3.1, 7.6);
@@ -418,15 +421,16 @@
     const el = $('modelSw');
     el.innerHTML = '';
     Object.keys(FCG_car.MODELS).forEach(k => {
-      const locked = k === 'vanta' && !vantaUnlocked();
+      const locked = (k === 'vanta' && !vantaUnlocked()) || (k === 'solaris' && !solarisUnlocked());
+      const need = k === 'solaris' ? 5 : 3;
       const previewing = locked && previewModel === k;
       const d = document.createElement('div');
       d.className = 'btn ghost' + (cfg.model === k || previewing ? ' selmodel' : '');
       d.style.cssText = 'padding:8px 12px;font-size:12px' + (cfg.model === k && !previewing ? ';background:#14171A;color:#fff' : '')
         + (previewing ? ';background:#7C83FD;color:#fff' : '')
         + (locked && !previewing ? ';opacity:0.75;cursor:pointer' : '');
-      d.textContent = locked ? ('VANTA GT \u{1F512} ' + raceWins() + '/3 WINS' + (previewing ? ' \u00B7 PREVIEW' : '')) : FCG_car.MODELS[k].label;
-      if (locked) d.onclick = () => { previewModel = previewing ? null : k; modelRow(); refreshHero(); if (!previewing) banner('SHOWROOM PREVIEW - WIN 3 RACES TO UNLOCK THE VANTA GT'); };
+      d.textContent = locked ? (FCG_car.MODELS[k].label + ' \u{1F512} ' + raceWins() + '/' + need + ' WINS' + (previewing ? ' \u00B7 PREVIEW' : '')) : FCG_car.MODELS[k].label;
+      if (locked) d.onclick = () => { previewModel = previewing ? null : k; modelRow(); refreshHero(); if (!previewing) banner('SHOWROOM PREVIEW - WIN ' + need + ' RACES TO UNLOCK THE ' + FCG_car.MODELS[k].label); };
       else d.onclick = () => { cfg.model = k; previewModel = null; saveCfg(); modelRow(); refreshHero(); };
       el.appendChild(d);
     });
@@ -489,6 +493,14 @@
 
   const myId = () => SOLO ? 'solo-me' : net.id;
   const myName = () => (cfg.name || 'SPEEDY');
+
+  // wins tracker: persisted race wins, shown as a HUD pill
+  const getWins = () => +(localStorage.getItem('fcg_wins') || 0);
+  function setWins(n) {
+    localStorage.setItem('fcg_wins', String(n));
+    const el = document.getElementById('winsCount'); if (el) el.textContent = n;
+  }
+  if (Q.get('wins')) setWins(+Q.get('wins') || 0); // preview/debug hook, same style as solo/auto/shot
 
   function onReady() {
     if (!cfg.name) { cfg.name = 'SPEEDY'; $('fName').value = cfg.name; }
@@ -863,10 +875,12 @@
     });
     const winner = standings[0];
     let title = winner ? (winner.id === myId() ? 'YOU WIN!' : winner.name + ' WINS!') : 'RACE OVER';
-    if (winner && winner.id === myId()) {
-      const w = raceWins() + 1;
-      setRaceWins(w);
+    if (winner && winner.id === myId() && !(race && race._winCounted)) {
+      if (race) race._winCounted = true;
+      const w = getWins() + 1;
+      setWins(w);
       if (w === 3) title = 'YOU WIN! VANTA GT UNLOCKED!';
+      if (w === 5) title = 'YOU WIN! SOLARIS GT UNLOCKED!';
     }
     $('resTitle').textContent = title;
     const st = race && race.localStats ? race.localStats() : null;
