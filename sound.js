@@ -140,19 +140,61 @@
       crowdGain.gain.setTargetAtTime(0.05, ctx.currentTime + 0.9, 0.6);
     }
   }
+  // commentator voice: pick the liveliest English voice the device has,
+  // then push rate and pitch up for broadcast energy
+  let voicePick = null;
+  function pickVoice() {
+    if (!window.speechSynthesis) return;
+    const vs = window.speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang));
+    if (!vs.length) return;
+    const score = v => {
+      const n = (v.name || '').toLowerCase(); let s = 0;
+      if (/natural|neural|online/.test(n)) s += 4;
+      if (/google/.test(n)) s += 3;
+      if (/aria|guy|andrew|brian|samantha|zira|male/.test(n)) s += 1;
+      if (v.default) s += 1;
+      return s;
+    };
+    voicePick = vs.slice().sort((a, b) => score(b) - score(a))[0];
+  }
+  if (window.speechSynthesis) {
+    pickVoice();
+    window.speechSynthesis.onvoiceschanged = pickVoice;
+  }
   function comment(text) {
     if (!commentOn || muted || !window.speechSynthesis) return;
     try {
       const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.12; u.pitch = 1.0; u.volume = 0.85;
+      if (voicePick) u.voice = voicePick;
+      u.rate = 1.22; u.pitch = 1.15; u.volume = 0.9;
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
     } catch (e) {}
   }
 
+  // Recorded studio commentary clips (voice/<id>.mp3). Falls back to the
+  // browser voice for any clip that is missing, so nothing ever goes silent.
+  const clipCache = {}; // id -> Audio | 'missing'
+  function commentClip(id, text) {
+    if (!commentOn || muted) return;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    let a = clipCache[id];
+    if (a === 'missing') { comment(text); return; }
+    if (!a) {
+      a = new Audio('voice/' + id + '.mp3');
+      a.onerror = () => { clipCache[id] = 'missing'; };
+      clipCache[id] = a;
+    }
+    try {
+      a.currentTime = 0;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { comment(text); }
+  }
+
   const S = {
     unlock,
-    crowdStart, crowdStop, crowdCheer, comment,
+    crowdStart, crowdStop, crowdCheer, comment, commentClip,
     engineTick,
     isMuted: () => muted,
     toggleMute: () => { setMuted(!muted); return muted; },
