@@ -862,6 +862,21 @@
         }
       }
 
+      // world slow zones (GLACIER PASS snow patches): gentle slowdown + snow spray
+      const szs = this.world.slowZones || [];
+      if (szs.length && !offRoad) {
+        for (let zi = 0; zi < szs.length; zi++) {
+          const zn = szs[zi];
+          const inT = zn[0] <= zn[1] ? (tr.t >= zn[0] && tr.t <= zn[1]) : (tr.t >= zn[0] || tr.t <= zn[1]);
+          if (inT && Math.abs(tr.lateral - zn[2]) <= zn[3]) {
+            const SNOW_MAX = MAXF * 0.55;
+            if (p.speed > SNOW_MAX) p.speed = Math.max(SNOW_MAX, p.speed - 45 * dt);
+            if (p.speed > 4 && Math.random() < 0.45) this.smoke.emit(p.pos.x - fx * 1.7, p.pos.y + 0.35, p.pos.z - fz * 1.7, 0xFFFFFF, 0.75);
+            break;
+          }
+        }
+      }
+
       // tire-stack obstacles: bump and slow down
       const obs = this.world.obstacles || [];
       for (let oi = 0; oi < obs.length; oi++) {
