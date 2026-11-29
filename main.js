@@ -1043,7 +1043,7 @@
       }
       if (TEST.shot === 'thumb') {
         // side-view track photo for the lobby map picker
-        rebuildWorld(Q.get('track') || 'canyon');
+        rebuildWorld(Q.get('track') || 'canyon'); if (garageG) garageG.visible = false;
         ['garage', 'home', 'lobby'].forEach(s => { const el = $(s); if (el) el.classList.remove('on'); });
         const pts = world.curve.getPoints(240);
         const box = new THREE.Box3().setFromPoints(pts);
