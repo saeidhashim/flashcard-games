@@ -14,6 +14,8 @@ body{overflow:hidden;position:relative;color:#fff;font-family:'Space Grotesk',sa
  background:linear-gradient(180deg,#2FA8FF 0%,#6C8CFF 38%,#B98CFF 68%,#FF9EC7 100%)}
 body.night{background:linear-gradient(180deg,#03051A 0%,#0A1134 42%,#1B2456 72%,#3B2A60 100%)}
 body.desert{background:linear-gradient(180deg,#3FA7E8 0%,#7FC4EF 34%,#F5C98F 70%,#F0A96B 100%)}
+body.garage3d{background:linear-gradient(180deg,#0B1020 0%,#141C30 100%)}
+body.rainbow{background:linear-gradient(180deg,#4EA8FF 0%,#8FCCFF 40%,#CDEFFF 72%,#FFE9F6 100%)}
 #c{position:absolute;inset:0}
 #c canvas{display:block}
 .dotgrid{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.06) 1.2px,transparent 1.9px);background-size:24px 24px;pointer-events:none;z-index:2}
@@ -146,13 +148,18 @@ body.desert{background:linear-gradient(180deg,#3FA7E8 0%,#7FC4EF 34%,#F5C98F 70%
 /* ---------- touch controls ---------- */
 #touchui{display:none;position:absolute;inset:0;z-index:8;pointer-events:none}
 body[data-screen="race"].touchon #touchui{display:block}
-#joy{position:absolute;left:22px;bottom:26px;width:132px;height:132px;border-radius:50%;background:rgba(255,255,255,.18);border:2.5px solid rgba(255,255,255,.6);pointer-events:auto;touch-action:none}
-#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;border-radius:50%;background:#fff;border:2.5px solid #14171A;box-shadow:3px 3px 0 #14171A;transform:translate(-50%,-50%)}
+#wheel{position:absolute;left:22px;bottom:22px;width:148px;height:148px;pointer-events:auto;touch-action:none}
+#wheel .rim{position:absolute;inset:0;border-radius:50%;background:rgba(20,23,26,.35);border:9px solid #fff;box-shadow:0 0 0 2.5px #14171A,4px 4px 0 2px rgba(20,23,26,.85)}
+#wheel .spoke{position:absolute;left:50%;top:50%;width:8px;height:56px;margin-left:-4px;background:#fff;border:1.5px solid #14171A;border-radius:4px;transform-origin:50% 6px}
+#wheel .spoke.s1{transform:rotate(0deg) translateY(-6px)}
+#wheel .spoke.s2{transform:rotate(120deg) translateY(-6px)}
+#wheel .spoke.s3{transform:rotate(240deg) translateY(-6px)}
+#wheel .hub{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#FFE08A;border:2.5px solid #14171A;box-shadow:2px 2px 0 #14171A}
 .tpedal{position:absolute;width:96px;height:96px;border-radius:24px;border:2.5px solid #14171A;box-shadow:4px 4px 0 #14171A;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;font-family:'Space Mono',monospace;font-weight:700;font-size:13px;letter-spacing:1px;color:#14171A;user-select:none;-webkit-user-select:none}
-#btnGas{right:22px;bottom:26px;background:#5EE6AC}
-#btnBrake{right:22px;bottom:138px;background:#FF9DB8}
-#btnDrift{right:32px;bottom:250px;background:#FFE08A;width:76px;height:56px;font-size:11px}
-#btnNitro{right:32px;bottom:334px;background:#C9A6FF;width:76px;height:56px;font-size:11px}
+#btnGas{right:22px;bottom:22px;width:88px;height:132px;background:#5EE6AC;background-image:repeating-linear-gradient(0deg,rgba(20,23,26,.13) 0 5px,transparent 5px 13px)}
+#btnBrake{right:122px;bottom:22px;width:100px;height:96px;background:#FF9DB8;background-image:repeating-linear-gradient(0deg,rgba(20,23,26,.13) 0 5px,transparent 5px 13px)}
+#btnDrift{right:32px;bottom:170px;background:#FFE08A;width:76px;height:56px;font-size:11px}
+#btnNitro{right:32px;bottom:242px;background:#C9A6FF;width:76px;height:56px;font-size:11px}
 #btnNitro.cd{opacity:.45}
 #nitroPill{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:7;background:#fff;border:2.5px solid #14171A;border-radius:999px;box-shadow:3px 3px 0 #14171A;padding:8px 18px;font-family:'Space Mono',monospace;font-weight:700;font-size:12px;letter-spacing:2px;color:#14171A;display:none}
 body[data-screen="race"] #nitroPill{display:block}
@@ -261,7 +268,7 @@ body[data-screen="race"] #nitroPill{display:block}
   <div class="hint">W A S D DRIVE · SPACE DRIFT · SHIFT NITRO · M SOUND</div>
   <div id="nitroPill">NITRO READY · SHIFT</div>
   <div id="touchui">
-    <div id="joy"><div id="knob"></div></div>
+    <div id="wheel"><div class="rim"></div><div class="spoke s1"></div><div class="spoke s2"></div><div class="spoke s3"></div><div class="hub"></div></div>
     <div class="tpedal" id="btnDrift">DRIFT</div>
     <div class="tpedal" id="btnNitro">NITRO</div>
     <div class="tpedal" id="btnBrake">BRAKE</div>
