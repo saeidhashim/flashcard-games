@@ -98,6 +98,11 @@
       this._kd = e => {
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
         this.keys[e.key.toLowerCase()] = true;
+        // answer the MCQ with number keys 1-4 (kids can keep one hand on WASD)
+        if (this.mcq && this.mcq.state === 'asking' && ['1', '2', '3', '4'].includes(e.key)) {
+          const i = +e.key - 1, kids = this._el('opts').children;
+          if (i < this.mcq.q.choices.length && kids[i]) this._answer(i, kids[i]);
+        }
       };
       this._ku = e => { this.keys[e.key.toLowerCase()] = false; };
       window.addEventListener('keydown', this._kd);
@@ -128,10 +133,10 @@
       this._el('coolbar').style.display = 'none';
       this._el('mcqkick').textContent = 'CHECKPOINT · LAP ' + this.me.lap + ' DONE · ' + set.title.toUpperCase();
       this._el('mcqq').textContent = q.q;
-      this._el('mcqfoot').textContent = 'ANSWER TO KEEP RACING';
+      this._el('mcqfoot').textContent = 'PRESS 1-4 OR CLICK AN ANSWER';
       const opts = this._el('opts');
       opts.innerHTML = '';
-      const labels = ['A', 'B', 'C', 'D'];
+      const labels = ['1', '2', '3', '4'];
       q.choices.forEach((c, i) => {
         const d = document.createElement('div');
         d.className = 'opt';
@@ -337,7 +342,7 @@
               k.classList.remove('no', 'ok', 'off');
               k.onclick = () => this._answer(j, k);
             });
-            this._el('mcqfoot').textContent = 'ANSWER TO KEEP RACING';
+            this._el('mcqfoot').textContent = 'PRESS 1-4 OR CLICK AN ANSWER';
             if (this.test.auto && this.test.shot !== 'cooldown') m.autoDelay = 0.6;
           }
         }
