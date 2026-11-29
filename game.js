@@ -875,7 +875,7 @@
       const hw = this.world.TRACK_W / 2;
 
       // RAINBOW ROAD: no barriers - tumble off the edge, 1s fall, pop back on track
-      if (this.world.id === 'rainbow' || this.world.id === 'worldcup') {
+      if (this.world.id === 'rainbow' || this.world.id === 'worldcup' || this.world.id === 'space') {
         if (p.fallT == null) { p.fallT = 0; p.vy = 0; p.fallSpin = 1; p.lastT = p.t; }
         if (p.fallT > 0) {
           p.fallT += dt;
