@@ -412,7 +412,8 @@
     f1pro:      { b64: true,                                   label: 'F1 PRO',   size: 4.6 },
     bike:       { procedural: true,                            label: 'MOTORBIKE' },
     vanta:      { procedural: true, hyper: true,               label: 'VANTA GT' },
-    solaris:    { procedural: true, champion: true,            label: 'SOLARIS GT' }
+    solaris:    { procedural: true, champion: true,            label: 'SOLARIS GT' },
+    jet:        { b64: ['car4.json', 'car5.json', 'car6.json', 'car7.json'], label: 'FIGHTER JET', bodyNames: ['zzz_none'], size: 4.8 }
   };
   const _templates = {};
   let _loaded = false;
@@ -428,7 +429,8 @@
       const onerr = err => { console.log('CARDBG load fail', k, String(err && err.message || err)); fin(); };
       if (MODELS[k].b64) {
         // GLB packed as base64 across car1..3.json (GitHub upload endpoint rejects binaries)
-        Promise.all(['car1.json', 'car2.json', 'car3.json'].map(u => fetch(u).then(r => r.json())))
+        const files = MODELS[k].b64 === true ? ['car1.json', 'car2.json', 'car3.json'] : MODELS[k].b64;
+        Promise.all(files.map(u => fetch(u).then(r => r.json())))
           .then(parts => {
             const b64 = parts.map(p => p.data).join('');
             const bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
