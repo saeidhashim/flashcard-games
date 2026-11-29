@@ -25,7 +25,8 @@
   } catch (e) {}
 
   // ---------- three.js boot ----------
-  let renderer, scene, camera, world, race = null, podiumG = null, heroCar = null;
+  let renderer, scene, camera, world, race = null, podiumG = null, heroCar = null, garageG = null;
+  const garageAnim = [];
   let screen = 'home';
   const clock = { last: performance.now(), t: 0 };
 
@@ -47,6 +48,7 @@
     window.addEventListener('keydown', unlockAudio, { once: true });
     world = FCG_buildWorld(scene);
     buildPodium();
+    buildGarageWorld();
     if (!TEST.shot) requestAnimationFrame(loop);
   }
 
@@ -60,6 +62,7 @@
       race.update(dt);
     } else {
       if (world && (!world.group || world.group.visible)) world.tick(dt, clock.t);
+      if (garageG && garageG.visible) garageAnim.forEach(f => f(dt, clock.t));
       if (screen === 'results') tickRacePodium(dt, clock.t);
       if (heroCar && (screen === 'garage' || screen === 'lobby')) heroCar.rotation.y += dt * 0.4;
     }
@@ -195,6 +198,159 @@
     scene.add(podiumG);
   }
 
+  // ---------- 3D garage world: indoor showroom around the turntable ----------
+  function buildGarageWorld() {
+    garageG = new THREE.Group();
+    garageG.visible = false;
+    const PX = -2.2; // podium center x
+    const std = (c, r) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: r == null ? 1 : r });
+
+    // its own lights (the outdoor world's lights hide with it)
+    garageG.add(new THREE.HemisphereLight(0xBFD4FF, 0x1A2030, 0.85));
+    garageG.add(new THREE.AmbientLight(0xFFFFFF, 0.28));
+    const key = new THREE.SpotLight(0xFFF2D8, 1.1, 40, 0.5, 0.5, 1);
+    key.position.set(PX + 2, 8.5, 4); key.target.position.set(PX, 0.5, 0);
+    garageG.add(key); garageG.add(key.target);
+    const fill = new THREE.DirectionalLight(0x9FB8E8, 0.35);
+    fill.position.set(-6, 6, 8); garageG.add(fill);
+
+    // checkered floor
+    const floorTex = (function () {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+      const ctx = cv.getContext('2d');
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        ctx.fillStyle = (x + y) % 2 ? '#28304A' : '#1F2638'; ctx.fillRect(x * 32, y * 32, 32, 32);
+      }
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t;
+    })();
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(46, 34),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(PX, -0.02, 1); garageG.add(floor);
+
+    // walls + ceiling
+    const wallM = std(0x1B2438);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(46, 10, 0.5), wallM);
+    back.position.set(PX, 5, -7.5); garageG.add(back);
+    const left = new THREE.Mesh(new THREE.BoxGeometry(0.5, 10, 34), std(0x232C44));
+    left.position.set(PX - 16, 5, 1); garageG.add(left);
+    const right = new THREE.Mesh(new THREE.BoxGeometry(0.5, 10, 34), std(0x232C44));
+    right.position.set(PX + 14, 5, 1); garageG.add(right);
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(46, 0.5, 34), std(0x141C30));
+    ceil.position.set(PX, 8.2, 1); garageG.add(ceil);
+    // wall skirting stripe
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(46, 0.5, 0.56), std(0xFF5A6E));
+    stripe.position.set(PX, 1.1, -7.5); garageG.add(stripe);
+
+    // ceiling strip lights + glow
+    const glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 128;
+    const gc = glowCv.getContext('2d');
+    const grd = gc.createRadialGradient(64, 64, 6, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,244,214,.7)'); grd.addColorStop(1, 'rgba(255,244,214,0)');
+    gc.fillStyle = grd; gc.fillRect(0, 0, 128, 128);
+    const glowTx = new THREE.CanvasTexture(glowCv);
+    const glows = [];
+    [-6, 0, 6].forEach(dx => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 0.7),
+        new THREE.MeshBasicMaterial({ color: 0xFFF6DC }));
+      bar.position.set(PX + dx, 7.9, -1); garageG.add(bar);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTx, transparent: true, depthWrite: false, opacity: 0.8 }));
+      gl.position.set(PX + dx, 7.6, -1); gl.scale.set(7, 4, 1); garageG.add(gl); glows.push(gl);
+    });
+    garageAnim.push((dt, t) => { glows.forEach((g, i) => { g.material.opacity = 0.72 + Math.sin(t * 1.6 + i * 2.1) * 0.1; }); });
+
+    // neon sign on the back wall
+    (function () {
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 192;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#101828'; ctx.fillRect(0, 0, 1024, 192);
+      ctx.font = '104px "Archivo Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#FF9DB8'; ctx.shadowBlur = 26;
+      ctx.fillStyle = '#FFD9E8'; ctx.fillText('FLASHCARD GP', 512, 100);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 1.8),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+      sign.position.set(PX - 3.2, 5.6, -7.2); garageG.add(sign);
+    })();
+
+    // checkered bunting along the back wall
+    (function () {
+      const cols = [0xF2F4F8, 0x14171A];
+      for (let i = 0; i < 16; i++) {
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.8),
+          new THREE.MeshStandardMaterial({ color: cols[i % 2], flatShading: true, side: THREE.DoubleSide }));
+        const u = i / 15;
+        f.position.set(PX - 10 + u * 20, 3.4 - Math.sin(u * Math.PI) * 0.5, -7.2);
+        garageG.add(f);
+      }
+    })();
+
+    // red tool chest with drawers
+    (function () {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 1.3), std(0xD8354E, 0.6));
+      body.position.y = 1.3; g.add(body);
+      for (let i = 0; i < 4; i++) {
+        const dr = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.4, 0.06), std(0xB02840, 0.5));
+        dr.position.set(0, 0.6 + i * 0.55, 0.68); g.add(dr);
+        const h = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.08), std(0xE8E2D2, 0.4));
+        h.position.set(0, 0.6 + i * 0.55, 0.73); g.add(h);
+      }
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 1.4), std(0x14171A, 0.5));
+      top.position.y = 2.67; g.add(top);
+      g.position.set(PX - 8.6, 0, -4.6); garageG.add(g);
+    })();
+
+    // tire stack by the chest
+    (function () {
+      for (let i = 0; i < 3; i++) {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.55, 12), std(0x14171A, 0.9));
+        t.position.set(PX - 6.4, 0.28 + i * 0.56, -5.2); garageG.add(t);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.57, 10), std(0xC9D2E0, 0.4));
+        rim.position.set(PX - 6.4, 0.28 + i * 0.56, -5.2); garageG.add(rim);
+      }
+    })();
+
+    // oil drums on the right
+    [[0x2F6FB8, 4.6, -4.4], [0xE8B84A, 5.8, -3.6]].forEach(d => {
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.5, 12), std(d[0], 0.6));
+      drum.position.set(PX + d[1], 0.75, d[2]); garageG.add(drum);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.18, 12), std(0x14171A, 0.6));
+      band.position.set(PX + d[1], 1.05, d[2]); garageG.add(band);
+    });
+
+    // trophy shelf on the right wall
+    (function () {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 0.9), std(0x8A6A44, 0.8));
+      shelf.position.set(PX + 13.4, 3.4, -2); shelf.rotation.y = -Math.PI / 2; garageG.add(shelf);
+      for (let i = 0; i < 3; i++) {
+        const g = new THREE.Group();
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 0.5, 8),
+          new THREE.MeshStandardMaterial({ color: 0xFFD23F, flatShading: true, roughness: 0.25, metalness: 0.4 }));
+        cup.position.y = 0.42; g.add(cup);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.34), std(0x14171A, 0.5));
+        base.position.y = 0.08; g.add(base);
+        g.position.set(PX + 13.4, 3.48, -3.4 + i * 1.3); garageG.add(g);
+      }
+    })();
+
+    // VANTA poster on the left wall
+    (function () {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 384;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#141C30'; ctx.fillRect(0, 0, 256, 384);
+      ctx.strokeStyle = '#C9A6FF'; ctx.lineWidth = 10; ctx.strokeRect(14, 14, 228, 356);
+      ctx.fillStyle = '#C9A6FF'; ctx.font = '54px "Archivo Black", sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText('VANTA', 128, 90); ctx.fillText('GT', 128, 150);
+      ctx.fillStyle = '#3E4C6E';
+      ctx.beginPath(); ctx.moveTo(40, 280); ctx.lineTo(90, 230); ctx.lineTo(180, 224); ctx.lineTo(220, 258); ctx.lineTo(216, 288); ctx.lineTo(44, 288); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#C9A6FF'; ctx.font = '28px "Space Mono", monospace'; ctx.fillText('3 WINS TO UNLOCK', 128, 340);
+      const poster = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.45),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+      poster.position.set(PX - 15.7, 4.4, -2); poster.rotation.y = Math.PI / 2; garageG.add(poster);
+    })();
+
+    scene.add(garageG);
+  }
+
   function refreshHero() {
     // keep the turntable spinning: carry the rotation across rebuilds
     const ry = heroCar ? heroCar.rotation.y : 0;
@@ -224,6 +380,10 @@
       camera.lookAt(-2.2, 1.0, 0);
       refreshHero();
     }
+    // the garage screen swaps the outdoor world for the 3D garage interior
+    if (garageG) garageG.visible = (id === 'garage');
+    document.body.classList.toggle('garage3d', id === 'garage');
+    if (world && world.group && (id === 'garage' || id === 'lobby' || id === 'home')) world.group.visible = (id !== 'garage');
   }
 
   function banner(msg, ms) {
@@ -507,6 +667,7 @@
     world = FCG_buildWorld(scene, trackId);
     document.body.classList.toggle('night', world.id === 'night');
     document.body.classList.toggle('desert', world.id === 'desert');
+    document.body.classList.toggle('rainbow', world.id === 'rainbow');
   }
 
   function beginRace(msg) {
