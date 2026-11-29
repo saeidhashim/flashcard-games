@@ -25,6 +25,7 @@
       this.cdLeft = 3.8;
       this.frozen = false;
       this.mcq = null; // { q, cooldownUntil, answered }
+      this.checkpoints = this.world.checkpoints || null; // WORLD CUP: sector checkpoints replace lap-line questions
       this.smoke = new FCG_car.Smoke(o.scene, 60);
       this.keys = {};
       this.touch = { steer: 0, up: false, down: false, hb: false };
@@ -59,7 +60,7 @@
           id: p.id, name: p.name || 'RACER', kind: p.kind, carCfg: p.car,
           group: car, gridIndex: i,
           pos: new THREE.Vector3(), yaw: 0, speed: 0, vx: 0, vz: 0,
-          t: 0, prevT: 0, lap: -1, finished: false, finishTime: 0,
+          t: 0, prevT: 0, lap: -1, cpIdx: 0, finished: false, finishTime: 0,
           tx: 0, tz: 0, ty: 0, tyaw: 0, tspeed: 0, hasRemote: false, startBoost: 0,
           aiPace: p.kind === 'ai' ? 0.82 + (i % 3) * 0.07 : 1.0, aiWait: 0, aiLane: p.kind === 'ai' ? (i % 2 === 0 ? 1.5 : -1.5) : 0
         };
@@ -84,7 +85,8 @@
       // lap segment pills sized to this race
       const segs = this._el('lapsegs');
       segs.innerHTML = '';
-      for (let i = 0; i < this.laps; i++) {
+      const segN = this.checkpoints ? this.checkpoints.length + 1 : this.laps;
+      for (let i = 0; i < segN; i++) {
         const s = document.createElement('span');
         s.className = 'seg' + (i === 0 ? ' now' : '');
         segs.appendChild(s);
@@ -136,7 +138,9 @@
       this._el('dim').style.display = 'block';
       this._el('mcq').style.display = 'block';
       this._el('coolbar').style.display = 'none';
-      this._el('mcqkick').textContent = 'CHECKPOINT · LAP ' + this.me.lap + ' DONE · ' + set.title.toUpperCase();
+      this._el('mcqkick').textContent = this.checkpoints
+        ? ('CHECKPOINT ' + this.me.cpIdx + ' OF ' + this.checkpoints.length + ' · NEXT: ' + ((this.world.checkpointNames || [])[this.me.cpIdx - 1] || 'THE FINISH') + ' · ' + set.title.toUpperCase())
+        : ('CHECKPOINT · LAP ' + this.me.lap + ' DONE · ' + set.title.toUpperCase());
       this._el('mcqq').textContent = q.q;
       this._el('mcqfoot').textContent = 'PRESS 1-4 OR CLICK AN ANSWER';
       const opts = this._el('opts');
@@ -263,7 +267,6 @@
       const text = (FCG_Race.LINES())[id];
       if (!text || id === this.comm.last) return;
       this.comm.last = id;
-      (window.__commlog = window.__commlog || []).push(id + '@' + this.elapsed.toFixed(1));
       const el = this._el('commentary');
       if (el) { el.textContent = text; el.classList.add('on'); this.comm.hide = 3.0; }
       if (window.FCG_sound) {
@@ -290,7 +293,7 @@
         const cur = Math.max(1, me.lap + 1);
         if (cur > seen) {
           this.comm.laps[me.id] = cur;
-          if (cur >= this.laps && this.mode !== 'death') { this._say('final_lap'); return; }
+          if (cur >= this.laps && this.laps > 1 && this.mode !== 'death') { this._say('final_lap'); return; }
           if (cur >= 2 && this.mode !== 'death') { this._say('lap' + Math.min(5, cur)); return; }
         }
       }
@@ -445,8 +448,17 @@
         const m = this.me;
         const tr = this.world.tracker.track(m.pos, m.t);
         m.prevT = m.t; m.t = tr.t;
+        if (!this.frozen && !m.finished && this.checkpoints && this.mode !== 'death') {
+          const cpNext = this.checkpoints[m.cpIdx];
+          if (cpNext !== undefined && m.prevT > 0 && m.prevT < cpNext && m.t >= cpNext) {
+            m.cpIdx++;
+            if (m.cpIdx === this.checkpoints.length) this._say('final_lap');
+            this._openMcq();
+          }
+        }
         if (!this.frozen && !m.finished && m.prevT > 0.8 && m.t < 0.2) {
           m.lap++;
+          m.cpIdx = 0;
           // best-lap tracking (per track, persisted in localStorage)
           if (this._lastLapAt !== undefined && this.mode !== 'death') {
             const lt = this.raceTime - this._lastLapAt;
@@ -631,8 +643,13 @@
       if (p.kind === 'ai' && running && !p.out) {
         const tr = this.world.tracker.track(p.pos, p.t);
         const oldT = p.t; p.t = tr.t;
+        if (this.checkpoints && this.mode !== 'death' && !p.finished) {
+          const cpN = this.checkpoints[p.cpIdx || 0];
+          if (cpN !== undefined && oldT > 0 && oldT < cpN && p.t >= cpN) { p.cpIdx = (p.cpIdx || 0) + 1; p.aiWait = 1.3 + Math.random() * 0.8; }
+        }
         if (oldT > 0.8 && p.t < 0.2) {
           p.lap++;
+          p.cpIdx = 0;
           if (p.lap === 0) {
             // start line roll-over
           } else if (this.mode === 'death') {
@@ -1117,6 +1134,12 @@
           const lastName = doomedP ? String(doomedP.name || '?').toUpperCase() : '?';
           this._el('lapnum').textContent = m.out ? 'ELIMINATED' : ('KO IN 0:' + String(Math.max(0, Math.ceil(this.death.t))).padStart(2, '0') + ' · ' + aliveN + ' ALIVE · LAST: ' + lastName);
         }
+      } else if (this.checkpoints) {
+      this._el('lapnum').textContent = 'SECTOR ' + Math.min(this.checkpoints.length + 1, (m.cpIdx || 0) + 1) + ' / ' + (this.checkpoints.length + 1);
+      const segs = this._el('lapsegs').children;
+      for (let i = 0; i < segs.length; i++) {
+        segs[i].className = 'seg' + (i < (m.cpIdx || 0) ? ' done' : (i === (m.cpIdx || 0) ? ' now' : ''));
+      }
       } else {
       const lapShow = Math.min(this.laps, Math.max(1, m.lap + 1));
       this._el('lapnum').textContent = 'LAP ' + lapShow + ' / ' + this.laps;
