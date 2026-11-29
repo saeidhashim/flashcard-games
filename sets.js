@@ -57,7 +57,7 @@
       seen.add(text);
       return makeQ(text, answer, seed += 7919);
     }
-    const adds = [], subs = [], muls = [], mixes = [];
+    const adds = [], subs = [], muls = [], mixes = [], divs = [], sqs = [], fracs = [];
     // addition (sums up to 25)
     for (let a = 2; a <= 15; a++) for (let b = 2; b <= 15; b++) {
       if (a + b > 25) continue;
@@ -68,10 +68,30 @@
       if (a - b < 0 || a - b > 20) continue;
       const x = q(a + ' − ' + b + ' = ?', a - b); if (x) subs.push(x);
     }
-    // small times tables (2..6 × 2..9)
-    for (let a = 2; a <= 6; a++) for (let b = 2; b <= 9; b++) {
+    // times tables (2..12 × 2..12)
+    for (let a = 2; a <= 12; a++) for (let b = 2; b <= 12; b++) {
       const x = q(a + ' × ' + b + ' = ?', a * b); if (x) muls.push(x);
     }
+    // exact division facts (from the same tables)
+    for (let a = 2; a <= 12; a++) for (let b = 2; b <= 12; b++) {
+      const x = q((a * b) + ' ÷ ' + a + ' = ?', b); if (x) divs.push(x);
+    }
+    // squares up to 12^2
+    for (let a = 2; a <= 12; a++) {
+      const x = q(a + '² = ?', a * a); if (x) sqs.push(x);
+    }
+    // simple fractions and percents of whole numbers
+    [2, 4, 5, 10].forEach(den => {
+      for (let n = den * 2; n <= 120; n += den) {
+        if (den === 2 && n % 4 !== 0) continue; // thin halves
+        const x = q('1/' + den + ' of ' + n + ' = ?', n / den); if (x) fracs.push(x);
+      }
+    });
+    [10, 25, 50].forEach(pc => {
+      for (let n = 20; n <= 200; n += 20) {
+        const x = q(pc + '% of ' + n + ' = ?', pc * n / 100); if (x) fracs.push(x);
+      }
+    });
     // two-step mixes like 5 + 10 − 2 (small numbers, answer 0..25)
     for (let a = 2; a <= 12; a++) for (let b = 2; b <= 12; b++) for (let c = 1; c <= 9; c++) {
       if ((a + b + c) % 2 !== 0) continue; // thin the pool
@@ -83,7 +103,7 @@
     // balance the 250: plenty of easy single-step, a solid share of mixes
     const rand = mulberry(424242);
     const pick = (arr, n) => shuffle(arr, rand).slice(0, n);
-    const qs = pick(adds, 65).concat(pick(subs, 50), pick(muls, 40), pick(mixes, 95));
+    const qs = pick(adds, 55).concat(pick(subs, 45), pick(muls, 75), pick(mixes, 90), pick(divs, 45), pick(sqs, 12), pick(fracs, 38));
     return shuffle(qs, mulberry(777));
   }
 
@@ -199,7 +219,27 @@
     ['What is the outer layer of the Sun called?', 'Corona', 'Core', 'Crust', 'Crown'],
     ['Which of these animals has a pouch?', 'Koala', 'Wolf', 'Bear', 'Deer'],
     ['What does your skeleton do?', 'Supports and protects your body', 'Makes blood only', 'Helps you breathe', 'Digests food'],
-    ['Which cloud type brings thunderstorms?', 'Cumulonimbus', 'Cirrus', 'Stratus', 'Fog']
+    ['Which cloud type brings thunderstorms?', 'Cumulonimbus', 'Cirrus', 'Stratus', 'Fog'],
+    ['What gas do plants release during photosynthesis?', 'Oxygen', 'Carbon dioxide', 'Nitrogen', 'Hydrogen'],
+    ['What is the chemical symbol for gold?', 'Au', 'Ag', 'Gd', 'Go'],
+    ['Which planet has the shortest day?', 'Jupiter', 'Earth', 'Mercury', 'Neptune'],
+    ['What is the powerhouse of the cell?', 'Mitochondria', 'Nucleus', 'Ribosome', 'Membrane'],
+    ['At what temperature does water boil on top of a high mountain?', 'Below 100 degrees C', 'Exactly 100 degrees C', 'Above 100 degrees C', 'It never boils'],
+    ['Which blood type is called the universal donor?', 'O negative', 'AB positive', 'A positive', 'B negative'],
+    ['What is the approximate speed of light?', '300,000 km per second', '300 km per second', '30,000 km per second', '3 million km per second'],
+    ['Which layer of Earth do we live on?', 'Crust', 'Mantle', 'Outer core', 'Inner core'],
+    ['What particle carries a negative charge?', 'Electron', 'Proton', 'Neutron', 'Photon'],
+    ['Which organ in the human body makes insulin?', 'Pancreas', 'Liver', 'Kidney', 'Spleen'],
+    ['What is the longest river in South America?', 'Amazon', 'Nile', 'Parana', 'Orinoco'],
+    ['Which gas makes up about 78% of Earth air?', 'Nitrogen', 'Oxygen', 'Carbon dioxide', 'Argon'],
+    ['What is the term for animals active at night?', 'Nocturnal', 'Diurnal', 'Crepuscular only', 'Hibernating'],
+    ['Which metal is the best conductor of electricity?', 'Silver', 'Copper', 'Gold', 'Aluminium'],
+    ['What is the largest internal organ of the human body?', 'Liver', 'Heart', 'Brain', 'Lung'],
+    ['Which vitamin is made in the skin with sunlight?', 'Vitamin D', 'Vitamin C', 'Vitamin A', 'Vitamin K'],
+    ['What is the closest galaxy to the Milky Way?', 'Andromeda', 'Triangulum', 'Whirlpool', 'Sombrero'],
+    ['Which scientist proposed the theory of evolution?', 'Charles Darwin', 'Isaac Newton', 'Gregor Mendel', 'Louis Pasteur'],
+    ['What does DNA stand for?', 'Deoxyribonucleic acid', 'Dinucleic acid', 'Deoxyribose nucleic atom', 'Dual nucleic acid'],
+    ['What is the hardest mineral on the Mohs scale?', 'Diamond', 'Quartz', 'Topaz', 'Corundum']
   ];
 
   // ---------- General knowledge (~80, age <= 12) ----------
@@ -283,7 +323,27 @@
     ['Which of these sports uses a shuttlecock?', 'Badminton', 'Tennis', 'Squash', 'Table tennis'],
     ['How many zeros are in one lakh?', '5', '4', '6', '7'],
     ['What is the capital of Argentina?', 'Buenos Aires', 'Santiago', 'Lima', 'Bogota'],
-    ['Which desert covers much of northern Africa?', 'Sahara', 'Gobi', 'Atacama', 'Thar']
+    ['Which desert covers much of northern Africa?', 'Sahara', 'Gobi', 'Atacama', 'Thar'],
+    ['What is the capital of Canada?', 'Ottawa', 'Toronto', 'Vancouver', 'Montreal'],
+    ['Which country has the most people in the world?', 'India', 'China', 'USA', 'Indonesia'],
+    ['What is the smallest country in the world?', 'Vatican City', 'Monaco', 'Malta', 'San Marino'],
+    ['Which ocean is the deepest?', 'Pacific', 'Atlantic', 'Indian', 'Arctic'],
+    ['What is the currency of the United Kingdom?', 'Pound sterling', 'Euro', 'Dollar', 'Franc'],
+    ['Which language has the most native speakers?', 'Mandarin Chinese', 'English', 'Spanish', 'Hindi'],
+    ['What is the capital of Australia?', 'Canberra', 'Sydney', 'Melbourne', 'Perth'],
+    ['Which country is both an island and a continent?', 'Australia', 'Greenland', 'Madagascar', 'Japan'],
+    ['In which country would you find Machu Picchu?', 'Peru', 'Mexico', 'Chile', 'Brazil'],
+    ['What is the longest wall ever built?', 'Great Wall of China', 'Berlin Wall', 'Hadrians Wall', 'Wall of Babylon'],
+    ['Which African country was never colonized by Europe?', 'Ethiopia', 'Kenya', 'Nigeria', 'Ghana'],
+    ['What is the capital of New Zealand?', 'Wellington', 'Auckland', 'Christchurch', 'Queenstown'],
+    ['Which sea is the saltiest in the world?', 'Dead Sea', 'Red Sea', 'Black Sea', 'Caspian Sea'],
+    ['What is the largest desert in the world?', 'Antarctic Desert', 'Sahara', 'Arabian', 'Gobi'],
+    ['Which country invented paper?', 'China', 'Egypt', 'Greece', 'India'],
+    ['What is the capital of South Africa (judicial)?', 'Bloemfontein', 'Cape Town', 'Pretoria', 'Johannesburg'],
+    ['Which mountain range separates Europe and Asia?', 'Ural', 'Alps', 'Andes', 'Rockies'],
+    ['What is the most spoken language in South America?', 'Spanish', 'Portuguese', 'English', 'French'],
+    ['Which country gifted the Statue of Liberty to the USA?', 'France', 'England', 'Italy', 'Spain'],
+    ['What is the capital of Switzerland?', 'Bern', 'Zurich', 'Geneva', 'Basel']
   ];
 
   // ---------- Story problems (~70, age <= 12, built deterministically) ----------
@@ -300,12 +360,12 @@
       out.push(makeQ(text, answer, seed += 7919));
     }
     let guard = 0;
-    while (out.length < 70 && guard++ < 4000) {
+    while (out.length < 90 && guard++ < 5000) {
       const n1 = names[(rand() * names.length) | 0];
       let n2 = names[(rand() * names.length) | 0];
       if (n2 === n1) n2 = names[(names.indexOf(n2) + 1) % names.length];
       const th = things[(rand() * things.length) | 0];
-      const kind = (rand() * 6) | 0;
+      const kind = (rand() * 8) | 0;
       if (kind === 0) {
         const a = 3 + ((rand() * 18) | 0), b = 2 + ((rand() * 12) | 0);
         add(n1 + ' has ' + a + ' ' + th + ' and buys ' + b + ' more. How many ' + th + ' does ' + n1 + ' have now?', a + b);
@@ -321,6 +381,12 @@
       } else if (kind === 4) {
         const b = 2 + ((rand() * 4) | 0), each = 2 + ((rand() * 6) | 0), a = b * each;
         add(n1 + ' shares ' + a + ' ' + th + ' equally among ' + b + ' friends. How many ' + th + ' does each friend get?', each);
+      } else if (kind === 6) {
+        const packs = 2 + ((rand() * 5) | 0), each = 3 + ((rand() * 9) | 0);
+        add(n1 + ' buys ' + packs + ' packs of ' + th + ' for ' + (packs * each) + ' coins in total. How many coins is one pack?', each);
+      } else if (kind === 7) {
+        const a = 3 + ((rand() * 5) | 0), b = 4 + ((rand() * 8) | 0), c = 2 + ((rand() * 6) | 0);
+        add(n1 + ' has ' + a + ' boxes with ' + b + ' ' + th + ' each, then gives away ' + c + ' ' + th + '. How many ' + th + ' are left?', a * b - c);
       } else {
         const a = 10 + ((rand() * 20) | 0), b = 3 + ((rand() * 8) | 0);
         add('A basket holds ' + a + ' ' + th + '. ' + n1 + ' takes out ' + b + '. How many ' + th + ' are still in the basket?', a - b);
