@@ -754,6 +754,37 @@
       const tr = this.world.tracker.track(p.pos, p.t);
       const hw = this.world.TRACK_W / 2;
 
+      // RAINBOW ROAD: no barriers - tumble off the edge, 1s fall, pop back on track
+      if (this.world.id === 'rainbow') {
+        if (p.fallT == null) { p.fallT = 0; p.vy = 0; p.fallSpin = 1; p.lastT = p.t; }
+        if (p.fallT > 0) {
+          p.fallT += dt;
+          p.vy -= 34 * dt;
+          p.pos.y += p.vy * dt;
+          p.yaw += dt * 6 * p.fallSpin;
+          p.group.rotation.z = p.fallSpin * Math.min(1.2, p.fallT * 2.2);
+          p.speed = 0; p.vx = 0; p.vz = 0;
+          if (p.fallT >= 1) {
+            const rt0 = p.lastT == null ? p.t : p.lastT;
+            const rp = this.world.curve.getPointAt(rt0), rtan = this.world.curve.getTangentAt(rt0);
+            p.pos.set(rp.x, rp.y, rp.z);
+            p.yaw = Math.atan2(rtan.x, rtan.z);
+            p.t = p.prevT = rt0;
+            p.vy = 0; p.fallT = 0; p.group.rotation.z = 0;
+            this.smoke.emit(p.pos.x, p.pos.y + 0.5, p.pos.z, 0xFFFFFF, 1.4);
+            this.smoke.emit(p.pos.x, p.pos.y + 0.8, p.pos.z, 0xFFE066, 1.0);
+            if (p === this.me && window.FCG_sound && FCG_sound.wall) FCG_sound.wall();
+          }
+          return;
+        }
+        if (Math.abs(tr.lateral) > hw + 0.15) {
+          p.fallT = dt; p.fallSpin = tr.lateral >= 0 ? 1 : -1; p.vy = 2.5;
+          if (p === this.me) this._banner('WHOOPS!', 'small');
+          return;
+        }
+        p.lastT = tr.t;
+      }
+
       // side barriers/walls: hard collision - no driving through
       if (this.world.barrierAt) {
         const bside = tr.lateral >= 0 ? 1 : -1;
