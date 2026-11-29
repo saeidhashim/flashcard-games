@@ -17,13 +17,15 @@
   if (Q.get('wins')) setRaceWins(parseInt(Q.get('wins'), 10) || 0); // test hook
   function vantaUnlocked() { return raceWins() >= 3; }
   function solarisUnlocked() { return raceWins() >= 5; }
+  function jetUnlocked() { return raceWins() >= 10; }
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
-    if (Q.get('model') && FCG_car.MODELS[Q.get('model')] && (Q.get('model') !== 'vanta' || vantaUnlocked()) && (Q.get('model') !== 'solaris' || solarisUnlocked())) cfg.model = Q.get('model');
+    if (Q.get('model') && FCG_car.MODELS[Q.get('model')] && (Q.get('model') !== 'vanta' || vantaUnlocked()) && (Q.get('model') !== 'solaris' || solarisUnlocked()) && (Q.get('model') !== 'jet' || jetUnlocked())) cfg.model = Q.get('model');
     if (Q.get('plate')) cfg.plate = Q.get('plate').toUpperCase().slice(0, 13);
     if (cfg.model === 'vanta' && !vantaUnlocked()) cfg.model = 'apex';
     if (cfg.model === 'solaris' && !solarisUnlocked()) cfg.model = 'apex';
+    if (cfg.model === 'jet' && !jetUnlocked()) cfg.model = 'apex';
   } catch (e) {}
 
   // ---------- three.js boot ----------
@@ -422,8 +424,8 @@
     const el = $('modelSw');
     el.innerHTML = '';
     Object.keys(FCG_car.MODELS).forEach(k => {
-      const locked = (k === 'vanta' && !vantaUnlocked()) || (k === 'solaris' && !solarisUnlocked());
-      const need = k === 'solaris' ? 5 : 3;
+      const locked = (k === 'vanta' && !vantaUnlocked()) || (k === 'solaris' && !solarisUnlocked()) || (k === 'jet' && !jetUnlocked());
+      const need = k === 'jet' ? 10 : k === 'solaris' ? 5 : 3;
       const previewing = locked && previewModel === k;
       const d = document.createElement('div');
       d.className = 'btn ghost' + (cfg.model === k || previewing ? ' selmodel' : '');
