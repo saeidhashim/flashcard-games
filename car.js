@@ -413,6 +413,7 @@
     bike:       { procedural: true,                            label: 'MOTORBIKE' },
     vanta:      { procedural: true, hyper: true,               label: 'VANTA GT' },
     solaris:    { procedural: true, champion: true,            label: 'SOLARIS GT' },
+    cup:        { procedural: true, cupcar: true,              label: 'WORLD CUP' },
     jet:        { b64: ['car4.json', 'car5.json', 'car6.json', 'car7.json', 'car8.json', 'car9.json'], label: 'FIGHTER JET', bodyNames: ['zzz_none'], size: 4.8 }
   };
   const _templates = {};
@@ -486,7 +487,52 @@
   }
 
   // cfg: { model, body, smoke }
+  // ---------- WORLD CUP: golden champion car with the trophy mounted on top (win on WORLD CUP to unlock) ----------
+  let _trophyTpl = null;
+  if (typeof THREE.GLTFLoader === 'function') {
+    // FIFA World Cup trophy (CC0) packed as base64 across trophy1..6.json (GitHub upload endpoint rejects binaries)
+    Promise.all(['trophy1.json', 'trophy2.json', 'trophy3.json', 'trophy4.json', 'trophy5.json', 'trophy6.json'].map(u => fetch(u).then(r => r.json())))
+      .then(parts => {
+        const b64 = parts.map(p => p.data).join('');
+        const bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+        for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+        new THREE.GLTFLoader().parse(u8.buffer, '', g => {
+          const gold = new THREE.MeshStandardMaterial({ color: 0xFFD23F, flatShading: true, roughness: 0.25, metalness: 0.55, emissive: 0x4A3405, emissiveIntensity: 0.6 });
+          g.scene.traverse(o => { if (o.isMesh) o.material = gold; });
+          _trophyTpl = g.scene;
+        });
+      }).catch(() => {});
+  }
+  function makeCup(cfg) {
+    const g = makeChampion(cfg);
+    const gold = new THREE.MeshStandardMaterial({ color: 0xFFD23F, flatShading: true, roughness: 0.25, metalness: 0.55, emissive: 0x4A3405, emissiveIntensity: 0.6 });
+    const tr = new THREE.Group();
+    if (_trophyTpl) {
+      const t = _trophyTpl.clone();
+      t.scale.setScalar(1.5 / 368); // real FIFA trophy model (CC0), roof-sized
+      tr.add(t);
+    } else {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.22, 10),
+        new THREE.MeshStandardMaterial({ color: 0x1E6A3C, flatShading: true, roughness: 0.6 }));
+      base.position.y = 0.11; tr.add(base);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.24, 0.5, 8), gold);
+      stem.position.y = 0.47; tr.add(stem);
+      const cupB = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), gold);
+      cupB.position.y = 0.95; cupB.scale.set(0.75, 1.1, 0.75); tr.add(cupB);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), gold);
+      globe.position.y = 1.42; tr.add(globe);
+    }
+    tr.position.set(0, 1.02, -0.4); // mounted proud on the roof deck
+    g.add(tr);
+    return g;
+  }
+
   function makeModelCar(cfg) {
+    if (MODELS[cfg.model] && MODELS[cfg.model].cupcar) {
+      const cg = makeCup(cfg);
+      attachPlates(cg, (cfg.plate || '').trim().toUpperCase());
+      return cg;
+    }
     if (MODELS[cfg.model] && MODELS[cfg.model].champion) {
       const cg = makeChampion(cfg);
       attachPlates(cg, (cfg.plate || '').trim().toUpperCase());
