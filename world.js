@@ -2107,7 +2107,7 @@
       }
     }
     if (!NIGHT && !SKY) { // RAINBOW ROAD has no barriers: open edges, you fall off
-    if (!(THEME && THEME.id === 'beach')) FENCE_SEGS.forEach(s => fenceRun(s[0], s[1], s[2])); // beach: open edges, kerb pavement only
+    if (!(THEME && (THEME.id === 'beach' || THEME.id === 'worldcup'))) FENCE_SEGS.forEach(s => fenceRun(s[0], s[1], s[2])); // beach/worldcup: open edges, kerbs only
     if (THEME && THEME.id === 'beach') {
       // no fences on the beach: the red/white kerb strips slow the car instead (read by game.js)
       worldSlowZones = [[0, 1, TRACK_W / 2 + 0.55, 0.62], [0, 1, -(TRACK_W / 2 + 0.55), 0.62]];
@@ -2849,6 +2849,7 @@
     function barrierAt(t, side) {
       if (NIGHT) return WALL_LAT;
       if (SKY) return null; // open edges: fall off, game.js pops you back
+      if (THEME && THEME.id === 'worldcup') return null; // sky road: open edges, game.js pops you back
       if (THEME && THEME.id === 'beach') return null; // beach has no fences: kerbs slow you, sand stops you
       for (let i = 0; i < FENCE_SEGS.length; i++) {
         const s = FENCE_SEGS[i];
