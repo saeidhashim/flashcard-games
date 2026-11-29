@@ -379,6 +379,7 @@
     document.body.dataset.screen = id;
     screen = id;
     if (id === 'race') setWins(getWins());
+    if (id === 'garage' && window.FCG_TRACKS) refreshBestLaps();
     ['home', 'garage', 'lobby', 'race', 'results'].forEach(s => $(s).classList.toggle('on', s === id));
     if (id === 'garage' || id === 'lobby') {
       camera.position.set(3.4, 3.1, 7.6);
@@ -463,6 +464,7 @@
   const net = new FCG_Net();
   let players = [];   // [{id,name,car(net cfg)}] self first (host order = grid order)
   let laps = 3;
+  let mode = Q.get('mode') || 'normal'; // normal | death
   let track = 'canyon';
 
   function renderMapPick() {
@@ -571,12 +573,17 @@
     $('lapsVal').textContent = laps;
     $('lapsMinus').onclick = () => setLaps(Math.max(1, laps - 1));
     $('lapsPlus').onclick = () => setLaps(Math.min(5, laps + 1));
+    $('modeBtn').onclick = () => {
+      mode = mode === 'death' ? 'normal' : 'death';
+      $('modeBtn').textContent = mode === 'death' ? 'DEATH · LAST CAR STANDING' : 'NORMAL · ' + laps + ' LAPS';
+      $('lapsFld').style.display = mode === 'death' ? 'none' : 'block';
+    };
     $('btnEdit').onclick = () => { garageFrom = 'lobby'; show('garage'); };
     $('btnLobbyHome').onclick = () => { try { net.destroy(); } catch (e) {} location.href = location.pathname; };
     $('btnStart').onclick = () => {
       if (SOLO) { beginRace(soloStartMsg()); return; }
       const msg = {
-        t: 'start', laps: laps, qseed: (Math.random() * 1e9) >>> 0, track: track,
+        t: 'start', laps: laps, mode: mode, qseed: (Math.random() * 1e9) >>> 0, track: track,
         players: players.map(p => ({ id: p.id, name: p.name, car: p.car }))
       };
       net.broadcast(msg);
@@ -664,6 +671,7 @@
   function soloStartMsg() {
     return {
       laps: parseInt(Q.get('laps') || laps, 10),
+      mode: Q.get('mode') || mode,
       qseed: (Math.random() * 1e9) >>> 0,
       track: Q.get('track') || track,
       players: [
@@ -709,7 +717,7 @@
         if (--pending === 0) {
           race = new FCG_Race({
             scene: scene, camera: camera, world: world,
-            set: set, order: order, laps: msg.laps, seed: msg.qseed,
+            set: set, order: order, laps: msg.laps, mode: msg.mode || 'normal', seed: msg.qseed,
             players: built, localId: SOLO ? 'solo-me' : net.id,
             test: TEST,
             hooks: {
@@ -881,6 +889,7 @@
       setWins(w);
       if (w === 3) title = 'YOU WIN! VANTA GT UNLOCKED!';
       if (w === 5) title = 'YOU WIN! SOLARIS GT UNLOCKED!';
+      if (race && race.mode === 'death' && w < 5 && w !== 3) title = 'LAST CAR STANDING!';
     }
     $('resTitle').textContent = title;
     const st = race && race.localStats ? race.localStats() : null;
@@ -1030,6 +1039,24 @@
 
   // ---------- test hooks ----------
   window.FCG = { race: () => race, net: () => net };
+
+  function fmtLap(s) {
+    const mm = Math.floor(s / 60), ss = (s - mm * 60).toFixed(1).padStart(4, '0');
+    return (mm ? mm + ':' : '') + ss;
+  }
+  function refreshBestLaps() {
+    const el = $('bestLaps');
+    if (!el || !window.FCG_TRACKS) return;
+    el.innerHTML = '';
+    window.FCG_TRACKS.forEach(t => {
+      let v = null;
+      try { const s = parseFloat(localStorage.getItem('fcg_bestlap_' + t.id) || ''); if (isFinite(s)) v = s; } catch (e) {}
+      const d = document.createElement('div');
+      d.className = 'bl';
+      d.innerHTML = '<div class="t">' + t.name + '</div><div class="v' + (v === null ? ' none' : '') + '">' + (v === null ? '\u2014' : fmtLap(v)) + '</div>';
+      el.appendChild(d);
+    });
+  }
 
   window.addEventListener('DOMContentLoaded', () => {
     // wait briefly for webfonts so canvas textures (banner, tags, numbers) render in the right face
