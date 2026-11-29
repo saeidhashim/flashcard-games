@@ -14,6 +14,8 @@
     constructor(o) {
       this.scene = o.scene; this.camera = o.camera; this.world = o.world;
       this.set = o.set; this.order = o.order; this.laps = o.laps;
+      this.mode = o.mode || 'normal';
+      if (this.mode === 'death') this.death = { t: 30, mcqT: 25, packT: 4, packs: [], ended: false };
       this.localId = o.localId;
       this.hooks = o.hooks || {};
       this.test = o.test || {};
@@ -40,6 +42,8 @@
       this.asked = 0;             // questions answered this race
       this.firstTry = 0;          // of those, correct on the first attempt
       this._lastRank = 0;
+      // race commentary: ~3s contextual callouts (leader, chasers, laps, hype)
+      this.comm = { t: 4.5, last: '', hide: 0, laps: {}, leader: null, hype: 0 };
       this._lastCdShown = '';
       this._fx = new URLSearchParams(location.search).get('fx') || '';
       this._fxFired = false;
@@ -123,7 +127,10 @@
     _openMcq() {
       const set = this.set;
       // every lap draws a random question from the pool
-      const qi = this.order[(Math.random() * this.order.length) | 0];
+      // walk the host-seeded shuffled order so questions never repeat in a race
+      // (reshuffle only when the whole pool has been used)
+      if (this._qi === undefined || this._qi >= this.order.length) this._qi = 0;
+      const qi = this.order[this._qi++];
       const q = set.questions[qi];
       this.mcq = { q: q, state: 'asking', autoDelay: null, autoWrong: false };
       this.frozen = true;
@@ -165,10 +172,11 @@
         if (window.FCG_sound) FCG_sound.correct(this.streak);
         if (window.FCG_sound && FCG_sound.crowdCheer) FCG_sound.crowdCheer(this.streak >= 3);
         if (this.streak >= 2) this._banner('STREAK x' + this.streak + '!', 'small');
+        if (this.streak === 3) this._say('streak');
       } else {
         this.mcq.tried = true;
         this.streak = 0;
-        if (window.FCG_sound) { FCG_sound.wrong(); if (FCG_sound.comment) FCG_sound.comment('Oh! That is a costly mistake!'); }
+        if (window.FCG_sound) FCG_sound.wrong(); this._say('wrong');
         this.mcq.state = 'cooldown';
         this.mcq.coolLeft = 3;
         el.classList.add('no');
@@ -191,9 +199,14 @@
       c.style.display = 'block';
       setTimeout(() => { if (c.textContent === 'GO!') c.style.display = 'none'; }, 700);
     }
-    _showCountdown(txt) {
+    _showCountdown(txt, death) {
       const c = this._el('countdown');
+      c.className = death ? 'deathcd' : '';
       c.textContent = txt; c.style.display = 'block';
+    }
+    _hideCountdown() {
+      const c = this._el('countdown');
+      c.style.display = 'none'; c.className = '';
     }
     _banner(txt, size) {
       let b = this._el('fxbanner');
@@ -227,7 +240,86 @@
                v: +m.speed.toFixed(1), t: +m.t.toFixed(4), lap: m.lap, f: m.finished, time: +m.finishTime.toFixed(2),
                nb: (this.nitro.left > 0 ? 1 : 0), bl: m.blastN || 0 };
     }
+    // ---------- race commentary ----------
+    // Fixed, name-free commentary line set. Every spoken line has a stable id so a
+    // recorded studio clip (voice/<id>.mp3) can play instead of the browser voice.
+    static LINES() {
+      return {
+        start: 'LIGHTS OUT, AND AWAY WE GO!',
+        wrong: 'OH! THAT IS A COSTLY MISTAKE!',
+        streak: 'THREE IN A ROW, ON FIRE!',
+        finish: 'CHEQUERED FLAG! WHAT A DRIVE!',
+        final_lap: 'FINAL LAP!',
+        lap2: 'LAP TWO!', lap3: 'LAP THREE!', lap4: 'LAP FOUR!', lap5: 'LAP FIVE!',
+        lead1: 'THE LEAD CHANGES HANDS!', lead2: 'A NEW LEADER OUT FRONT!', lead3: 'WE HAVE A NEW LEADER!',
+        battle1: 'WHEEL TO WHEEL AT THE FRONT!', battle2: 'THIS ONE IS TOO CLOSE TO CALL!', battle3: 'THEY ARE RIGHT ON EACH OTHER!',
+        hype1: 'WHAT A RACE OUT THERE!', hype2: 'THESE DRIVERS ARE FLYING!', hype3: 'THE CROWD IS ON ITS FEET!',
+        hype4: 'WHO IS GOING TO TAKE THIS ONE?', hype5: 'EVERY ANSWER COUNTS NOW!', hype6: 'THE PACE IS ELECTRIC OUT THERE!',
+        boost: 'BOOST PACK! FIVE SECONDS OF SPEED!',
+        ko: 'ELIMINATION! A CAR IS OUT!',
+        out_me: 'OH NO! YOU ARE OUT OF THE RACE!',
+        last: 'UNBELIEVABLE! THE LAST CAR STANDING!'
+      };
+    }
+    _say(id) {
+      const text = (FCG_Race.LINES())[id];
+      if (!text || id === this.comm.last) return;
+      this.comm.last = id;
+      const el = this._el('commentary');
+      if (el) { el.textContent = text; el.classList.add('on'); this.comm.hide = 3.0; }
+      if (window.FCG_sound) {
+        if (FCG_sound.commentClip) FCG_sound.commentClip(id, text);
+        else if (FCG_sound.comment) FCG_sound.comment(text);
+      }
+    }
+    _tickCommentary(dt) {
+      if (this.comm.hide > 0) {
+        this.comm.hide -= dt;
+        if (this.comm.hide <= 0) { const el = this._el('commentary'); if (el) el.classList.remove('on'); }
+      }
+      if (this.phase !== 'running' || this.frozen) return;
+      this.comm.t -= dt;
+      if (this.comm.t > 0) return;
+      this.comm.t = 3.0 + Math.random() * 0.6;
+      const st = this.standings();
+      if (!st.length) return;
+      const lead = st[0];
+      // 1. lap calls for the local player (lap 2 onward)
+      const me = this.me;
+      if (me && !me.finished) {
+        const seen = this.comm.laps[me.id] || 1;
+        const cur = Math.max(1, me.lap + 1);
+        if (cur > seen) {
+          this.comm.laps[me.id] = cur;
+          if (cur >= this.laps && this.mode !== 'death') { this._say('final_lap'); return; }
+          if (cur >= 2 && this.mode !== 'death') { this._say('lap' + Math.min(5, cur)); return; }
+        }
+      }
+      // 2. leader change (rotating phrasing)
+      if (this.comm.leader && lead.id !== this.comm.leader && !lead.finished) {
+        this.comm.leader = lead.id;
+        this._say('lead' + (1 + (this.comm.leadN = (this.comm.leadN || 0) + 1) % 3));
+        return;
+      }
+      this.comm.leader = lead.id;
+      // 3. tight battle at the front (rotating phrasing)
+      if (st.length > 1 && !st[1].finished) {
+        const gap = (lead.lap + lead.t) - (st[1].lap + st[1].t);
+        if (gap < 0.012) { this._say('battle' + (1 + (this.comm.battleN = (this.comm.battleN || 0) + 1) % 3)); return; }
+      }
+      // 4. hype rotation
+      this._say('hype' + (1 + (this.comm.hype = (this.comm.hype || 0) + 1) % 6));
+    }
+
     standings() {
+      if (this.mode === 'death') {
+        return this.players.slice().sort((a, b) => {
+          if (a.out && b.out) return b.deathTime - a.deathTime;
+          if (a.out) return 1;
+          if (b.out) return -1;
+          return (b.lap + b.t) - (a.lap + a.t);
+        });
+      }
       return this.players.slice().sort((a, b) => {
         if (a.finished && b.finished) return a.finishTime - b.finishTime;
         if (a.finished) return -1;
@@ -249,8 +341,8 @@
         if (this.cdLeft <= 0.8) {
           this.phase = 'running';
           this._showCountdown('GO!');
-          if (window.FCG_sound) { FCG_sound.countGo(); if (FCG_sound.comment) FCG_sound.comment('Lights out, and away we go!'); }
-          setTimeout(() => { this._el('countdown').style.display = 'none'; }, 700);
+          if (window.FCG_sound) FCG_sound.countGo(); this._say('start');
+          setTimeout(() => { const c = this._el('countdown'); if (!c.classList.contains('deathcd')) c.style.display = 'none'; }, 700);
         } else {
           const nn = String(Math.max(1, n));
           this._showCountdown(nn);
@@ -260,6 +352,8 @@
 
       const running = this.phase === 'running';
       if (running) this.raceTime += dt;
+      this._tickCommentary(dt);
+      if (running && this.mode === 'death') this._tickDeath(dt);
 
       if (this.nitro.left > 0) {
         this.nitro.left = Math.max(0, this.nitro.left - dt);
@@ -355,15 +449,30 @@
         m.prevT = m.t; m.t = tr.t;
         if (!this.frozen && !m.finished && m.prevT > 0.8 && m.t < 0.2) {
           m.lap++;
+          // best-lap tracking (per track, persisted in localStorage)
+          if (this._lastLapAt !== undefined && this.mode !== 'death') {
+            const lt = this.raceTime - this._lastLapAt;
+            if (lt > 5) {
+              this.bestLap = Math.min(this.bestLap || 1e9, lt);
+              try {
+                const k = 'fcg_bestlap_' + this.world.id;
+                const cur = parseFloat(localStorage.getItem(k) || '1e9');
+                if (lt < cur) localStorage.setItem(k, String(lt));
+              } catch (e) {}
+            }
+          }
+          this._lastLapAt = this.raceTime;
           if (m.lap === 0) {
             // rolling over the line at the start: lap 1 begins, no question
+          } else if (this.mode === 'death') {
+            // death mode: laps only measure progress; no finish, no lap-line question
           } else if (m.lap >= this.laps) {
             m.finished = true; m.finishTime = this.raceTime;
             this._fireworks = 3.4; // celebratory sky bursts over the finish
-            if (window.FCG_sound) { FCG_sound.fanfare(); if (FCG_sound.crowdCheer) FCG_sound.crowdCheer(true); if (FCG_sound.comment) FCG_sound.comment('Chequered flag! What a drive!'); }
+            if (window.FCG_sound) { FCG_sound.fanfare(); if (FCG_sound.crowdCheer) FCG_sound.crowdCheer(true); } this._say('finish');
             if (this.hooks.onFinish) this.hooks.onFinish(m.finishTime);
           } else {
-            if (m.lap === this.laps - 1) { this._banner('FINAL LAP!', 'big'); if (window.FCG_sound) FCG_sound.lap(); }
+            if (m.lap === this.laps - 1) { this._banner('FINAL LAP!', 'big'); if (window.FCG_sound) FCG_sound.lap(); this._say('final_lap'); }
             else if (window.FCG_sound) FCG_sound.lap();
             this._openMcq();
           }
@@ -490,6 +599,7 @@
     }
 
     _updateLocal(p, dt, running) {
+      if (p.out) { p.speed *= Math.max(0, 1 - dt * 4); return; }
       if (p.stuck > 0) { p.stuck -= dt; p.speed = 0; p.vx = p.vz = 0; if (Math.random() < 0.25) this.smoke.emit(p.pos.x, p.pos.y + 0.9, p.pos.z, 0x555555, 0.55); return; }
       if (!running || this.frozen || p.finished) { p.speed *= (1 - 2 * dt); return; }
       const k = this.keys, t = this.touch || { steer: 0 };
@@ -529,13 +639,15 @@
       const target = p.finished ? 16 : MAXF * p.aiPace * slow;
       this._drive(p, dt, p.speed < target, p.speed > target + 2, steer);
       // AI rivals pause at the line like a question; the local finisher just cruises
-      if (p.kind === 'ai' && running) {
+      if (p.kind === 'ai' && running && !p.out) {
         const tr = this.world.tracker.track(p.pos, p.t);
         const oldT = p.t; p.t = tr.t;
         if (oldT > 0.8 && p.t < 0.2) {
           p.lap++;
           if (p.lap === 0) {
             // start line roll-over
+          } else if (this.mode === 'death') {
+            // death mode: keep racing, no lap pause
           } else if (p.lap >= this.laps && !p.finished) {
             p.finished = true; p.finishTime = this.raceTime + Math.random();
           } else {
@@ -919,14 +1031,113 @@
       p.group.userData.steerWheels.forEach(w => { w.rotation.y = -steer * 0.4; });
     }
 
+    // ---------- death mode ----------
+    _tickDeath(dt) {
+      const d = this.death;
+      const alive = () => this.players.filter(p => !p.out);
+
+      // periodic question (keeps the flashcard core while there are no laps)
+      const m = this.me;
+      if (m && !m.out && !this.frozen && !this.mcq) {
+        d.mcqT -= dt;
+        if (d.mcqT <= 0) { d.mcqT = 25; this._openMcq(); }
+      }
+
+      // boost packs: one every 5s, up to 3 alive at once, drive over = 5s boost
+      if (m && !m.out) {
+        d.packT -= dt;
+        if (d.packT <= 0 && d.packs.length < 3) {
+          d.packT = 5;
+          const tt = 0.05 + Math.random() * 0.9;
+          const pt = this.world.curve.getPointAt(tt);
+          const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(1.6),
+            new THREE.MeshStandardMaterial({ color: 0xFFD76A, emissive: 0xB87A10, emissiveIntensity: 1.2, metalness: 0.2, roughness: 0.35 })
+          );
+          mesh.position.set(pt.x, 2.2, pt.z);
+          this.scene.add(mesh);
+          d.packs.push({ t: tt, mesh: mesh });
+        }
+        for (let i = d.packs.length - 1; i >= 0; i--) {
+          const pk = d.packs[i];
+          pk.mesh.rotation.y += dt * 3; pk.mesh.rotation.x += dt * 1.4;
+          pk.mesh.position.y = 2.2 + Math.sin(this.elapsed * 4 + pk.t * 20) * 0.5;
+          let dd = Math.abs(m.t - pk.t); dd = Math.min(dd, 1 - dd);
+          if (dd < 0.007) {
+            this.scene.remove(pk.mesh); d.packs.splice(i, 1);
+            this.nitro.left = 5; this.nitro.cd = 0;
+            this._banner('BOOST PACK!', 'small');
+            this._say('boost');
+            if (window.FCG_sound && FCG_sound.boost) FCG_sound.boost();
+          }
+        }
+      }
+
+      // elimination clock + "who is next" warning
+      d.t -= dt;
+      if (alive().length > 1) {
+        const doomed = alive().sort((a, b) => (a.lap + a.t) - (b.lap + b.t))[0];
+        d.doomedId = doomed.id;
+        if (m && doomed === m && d.t <= 5.0 && d.t > 0) {
+          const n = Math.max(1, Math.ceil(d.t - 0.001));
+          if (n !== this._deathCdN) {
+            this._deathCdN = n;
+            this._showCountdown('YOU WILL BE ELIMINATED IN ' + n, true);
+            if (window.FCG_sound && FCG_sound.countTick) FCG_sound.countTick();
+          }
+        } else if (this._deathCdN) {
+          this._deathCdN = 0;
+          this._hideCountdown();
+        }
+      }
+      if (d.t <= 0 && alive().length > 1) {
+        d.t = 30;
+        if (this._deathCdN) { this._deathCdN = 0; this._hideCountdown(); }
+        const last = alive().sort((a, b) => (a.lap + a.t) - (b.lap + b.t))[0];
+        last.out = true; last.deathTime = this.raceTime; last.speed = 0;
+        last.group.traverse(n => { if (n.material && n.material.color) { n.material.color.multiplyScalar(0.3); } });
+        if (last === m) {
+          this._banner('ELIMINATED!', 'big');
+          this._say('out_me');
+          setTimeout(() => { if (!m.finished) { m.finished = true; m.finishTime = this.raceTime; if (this.hooks.onFinish) this.hooks.onFinish(m.finishTime); } }, 2200);
+        } else {
+          this._banner(last.name + ' IS OUT!', 'big');
+          this._say('ko');
+          if (window.FCG_sound && FCG_sound.explode) FCG_sound.explode();
+        }
+      }
+
+      // one car left standing: they win
+      if (!d.ended && alive().length === 1) {
+        d.ended = true;
+        const w = alive()[0];
+        w.finished = true; w.finishTime = this.raceTime;
+        this._banner('LAST CAR STANDING!', 'big');
+        this._say('last');
+        if (window.FCG_sound) { FCG_sound.fanfare(); if (FCG_sound.crowdCheer) FCG_sound.crowdCheer(true); }
+        if (w === m) { if (this.hooks.onFinish) this.hooks.onFinish(this.raceTime); }
+        else if (m && !m.finished) { m.finished = true; m.finishTime = this.raceTime + 0.5; if (this.hooks.onFinish) this.hooks.onFinish(m.finishTime); }
+      }
+    }
+
     // ---------- HUD ----------
     _syncHud() {
       const m = this.me; if (!m) return;
+      if (this.mode === 'death') {
+        const aliveN = this.players.filter(p => !p.out).length;
+        if (this.death.ended || aliveN <= 1) { this._el('lapnum').textContent = 'LAST CAR STANDING!'; }
+        else {
+          const doomedP = this.players.find(p => p.id === this.death.doomedId);
+          const lastName = doomedP ? String(doomedP.name || '?').toUpperCase() : '?';
+          this._el('lapnum').textContent = m.out ? 'ELIMINATED' : ('KO IN 0:' + String(Math.max(0, Math.ceil(this.death.t))).padStart(2, '0') + ' · ' + aliveN + ' ALIVE · LAST: ' + lastName);
+        }
+      } else {
       const lapShow = Math.min(this.laps, Math.max(1, m.lap + 1));
       this._el('lapnum').textContent = 'LAP ' + lapShow + ' / ' + this.laps;
       const segs = this._el('lapsegs').children;
       for (let i = 0; i < segs.length; i++) {
         segs[i].className = 'seg' + (i < m.lap ? ' done' : (i === Math.max(0, m.lap) ? ' now' : ''));
+      }
       }
       const order = this.standings();
       const rank = order.indexOf(m) + 1;
