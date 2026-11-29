@@ -557,27 +557,47 @@
       const N2 = 420, hl = TRACK_W / 2;
       const slabs = [];
       let run = [];
-      const flush = () => { if (run.length >= 3) slabs.push.apply(slabs, run); run = []; };
+      const flush = () => { if (run.length >= 4) slabs.push.apply(slabs, run); run = []; };
       for (let i = 0; i < N2; i++) {
         const a = frameAt(i / N2), b = frameAt(((i + 1) % N2) / N2);
         const cross = a.tan.x * b.tan.z - a.tan.z * b.tan.x; // >0: curving toward +normal side
-        if (Math.abs(cross) > 0.055) run.push({ i: i, side: cross > 0 ? 1 : -1 });
-        else flush();
+        if (Math.abs(cross) > 0.055) {
+          const side = cross > 0 ? 1 : -1;
+          if (run.length && run[run.length - 1].side !== side) flush(); // chicane flick: don't mix sides in one run
+          run.push({ i: i, side: side });
+        } else flush();
       }
       flush();
       if (!slabs.length) return;
-      const kerbG = new THREE.BoxGeometry(1.35, 0.09, TRACK_LEN / N2 + 0.28);
-      const kerbM = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, flatShading: true, roughness: 0.85 });
-      const kerbs = new THREE.InstancedMesh(kerbG, kerbM, slabs.length);
-      const dummy = new THREE.Object3D();
+      // smooth apex kerb ribbons hugging the road edge: red/white quads following the curve
+      const pos = [], col = [], idx = [];
+      const RED = new THREE.Color(0xE23B3B), WHT = new THREE.Color(0xF5F5F2);
+      const runs = [];
+      let cur = [];
       slabs.forEach((s, k) => {
-        const f = frameAt(s.i / N2);
-        dummy.position.set(f.p.x + f.nx * s.side * (hl - 0.62), f.p.y + 0.055, f.p.z + f.nz * s.side * (hl - 0.62));
-        dummy.rotation.set(0, f.yaw, 0); dummy.updateMatrix();
-        kerbs.setMatrixAt(k, dummy.matrix);
-        kerbs.setColorAt(k, new THREE.Color(k % 2 ? 0xF5F5F2 : 0xE23B3B));
+        if (cur.length && (cur[cur.length - 1].side !== s.side || s.i !== cur[cur.length - 1].i + 1)) { runs.push(cur); cur = []; }
+        cur.push(s);
       });
-      root.add(kerbs);
+      if (cur.length) runs.push(cur);
+      runs.forEach(r => {
+        for (let k = 1; k < r.length; k++) {
+          const f0 = frameAt(r[k - 1].i / N2), f1 = frameAt(r[k].i / N2);
+          const side = r[k].side, o1 = side * (hl - 1.15), o2 = side * (hl - 0.05);
+          const base = pos.length / 3;
+          pos.push(f0.p.x + f0.nx * o1, f0.p.y + 0.045, f0.p.z + f0.nz * o1,
+                   f0.p.x + f0.nx * o2, f0.p.y + 0.045, f0.p.z + f0.nz * o2,
+                   f1.p.x + f1.nx * o1, f1.p.y + 0.045, f1.p.z + f1.nz * o1,
+                   f1.p.x + f1.nx * o2, f1.p.y + 0.045, f1.p.z + f1.nz * o2);
+          idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+          const c = (k % 2 === 0) ? RED : WHT;
+          for (let v = 0; v < 4; v++) col.push(c.r, c.g, c.b);
+        }
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, side: THREE.DoubleSide })));
     })();
 
     // ---------- flag marshal waving the checkered flag at the finish ----------
@@ -1421,6 +1441,60 @@
           new THREE.MeshStandardMaterial({ color: [0xFF5A6E, 0x4FC8E8, 0xFFD23F, 0x7BE0C3, 0xFF8A66, 0xC98FFF][i % 6], flatShading: true, roughness: 0.5 }));
         b.position.set(x, 1.05, z); b.rotation.set((i % 2 ? 1 : -1) * 0.22, i * 1.1, (i % 3 - 1) * 0.16); root.add(b);
       }
+      // lifeguard towers watching the shore side
+      for (let i = 0; i < 3; i++) {
+        const t = [0.18, 0.52, 0.83][i], f = frameAt(t);
+        const side = i % 2 ? 1 : -1, off = TRACK_W / 2 + 8;
+        const x = f.p.x + f.nx * side * off, z = f.p.z + f.nz * side * off;
+        if (f.p.y > 2.5 || !farFromTrack(x, z, TRACK_W / 2 + 4)) continue;
+        const g = new THREE.Group();
+        const legM = new THREE.MeshStandardMaterial({ color: 0xE8E2D2, flatShading: true, roughness: 1 });
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(l => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 4.6, 6), legM);
+          leg.position.set(l[0] * 1.1, 2.3, l[1] * 1.1); g.add(leg);
+        });
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(3, 0.3, 3),
+          new THREE.MeshStandardMaterial({ color: 0xB08A5E, flatShading: true, roughness: 1 }));
+        deck.position.y = 4.6; g.add(deck);
+        const hut = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0xFFFFFF, flatShading: true, roughness: 0.9 }));
+        hut.position.y = 5.7; g.add(hut);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.5, 2.24),
+          new THREE.MeshStandardMaterial({ color: 0xFF5A6E, flatShading: true }));
+        stripe.position.y = 5.7; g.add(stripe);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.1, 4),
+          new THREE.MeshStandardMaterial({ color: 0xFF5A6E, flatShading: true }));
+        roof.position.y = 7.2; roof.rotation.y = Math.PI / 4; g.add(roof);
+        g.position.set(x, f.p.y, z); root.add(g);
+      }
+      // surfboards stuck in the sand
+      const surfCols = [0xFF5A6E, 0x4FC8E8, 0xFFD23F, 0x7BE0C3, 0xFF8A66, 0xC98FFF];
+      for (let i = 0; i < 6; i++) {
+        const t = (i * 0.16 + 0.1) % 1, f = frameAt(t);
+        const side = i % 2 ? 1 : -1, off = TRACK_W / 2 + 6 + (i % 3) * 2;
+        const x = f.p.x + f.nx * side * off, z = f.p.z + f.nz * side * off;
+        if (f.p.y > 2 || !farFromTrack(x, z, TRACK_W / 2 + 3)) continue;
+        const b = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 10),
+          new THREE.MeshStandardMaterial({ color: surfCols[i], flatShading: true, roughness: 0.6 }));
+        b.scale.set(0.34, 1.6, 0.16);
+        b.position.set(x, 1.25, z);
+        b.rotation.z = 0.24 + (i % 3) * 0.1; b.rotation.y = i * 1.7;
+        root.add(b);
+      }
+      // kites bobbing in the sea breeze
+      for (let i = 0; i < 3; i++) {
+        const t = [0.28, 0.6, 0.9][i], f = frameAt(t);
+        const side = i % 2 ? 1 : -1, off = TRACK_W / 2 + 18;
+        const x = f.p.x + f.nx * side * off, z = f.p.z + f.nz * side * off;
+        const kite = new THREE.Group();
+        const sail = new THREE.Mesh(new THREE.OctahedronGeometry(1.2),
+          new THREE.MeshStandardMaterial({ color: [0xFF5A6E, 0x4FC8E8, 0xFFD23F][i], flatShading: true }));
+        sail.scale.set(1, 1.3, 0.15); kite.add(sail);
+        const strG = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, -15, 0)]);
+        kite.add(new THREE.Line(strG, new THREE.LineBasicMaterial({ color: 0xFFFFFF })));
+        kite.position.set(x, 24 + i * 4, z); root.add(kite);
+        anim.push((dt, tt) => { kite.position.y = 24 + i * 4 + Math.sin(tt * 0.9 + i * 2) * 1.6; kite.rotation.z = Math.sin(tt * 0.7 + i) * 0.15; });
+      }
     }
     if (THEME && THEME.id === 'dubai') {
       // golden-hour city: Burj Khalifa centerpiece + lit tower skyline
@@ -1518,6 +1592,40 @@
             j.scale.y = s; j.position.y = 1.6 * s;
           });
         });
+      })();
+      // golden lamp posts lining the circuit
+      for (let i = 0; i < 18; i++) {
+        const t = (i * 0.056 + 0.03) % 1, f = frameAt(t);
+        const side = i % 2 ? 1 : -1, off = TRACK_W / 2 + 3.2;
+        const x = f.p.x + f.nx * side * off, z = f.p.z + f.nz * side * off;
+        if (f.p.y > 3 || !farFromTrack(x, z, TRACK_W / 2 + 2.4)) continue;
+        const g = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 6.4, 6),
+          new THREE.MeshStandardMaterial({ color: 0x8A6A44, flatShading: true, roughness: 0.6 }));
+        pole.position.y = 3.2; g.add(pole);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6),
+          new THREE.MeshBasicMaterial({ color: 0xFFE9A8 }));
+        globe.position.y = 6.8; g.add(globe);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.5, 6),
+          new THREE.MeshStandardMaterial({ color: 0xE8C88A, flatShading: true }));
+        cap.position.y = 7.4; g.add(cap);
+        g.position.set(x, f.p.y, z); root.add(g);
+      }
+      // golden frame gate over the home straight
+      (function () {
+        const f = frameAt(0.0);
+        const gold = new THREE.MeshStandardMaterial({ color: 0xD9AE5E, flatShading: true, roughness: 0.35, metalness: 0.4 });
+        const g = new THREE.Group();
+        const span = TRACK_W + 12;
+        [-1, 1].forEach(sd => {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(1.6, 16, 1.6), gold);
+          col.position.set(sd * span / 2, 8, 0); g.add(col);
+        });
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 1.6, 1.8, 1.8), gold);
+        beam.position.y = 16; g.add(beam);
+        g.position.set(f.p.x, f.p.y, f.p.z);
+        g.rotation.y = f.yaw;
+        root.add(g);
       })();
     }
 
@@ -1716,7 +1824,11 @@
       }
     }
     if (!NIGHT && !SKY) { // RAINBOW ROAD has no barriers: open edges, you fall off
-    FENCE_SEGS.forEach(s => fenceRun(s[0], s[1], s[2]));
+    if (!(THEME && THEME.id === 'beach')) FENCE_SEGS.forEach(s => fenceRun(s[0], s[1], s[2])); // beach: open edges, kerb pavement only
+    if (THEME && THEME.id === 'beach') {
+      // no fences on the beach: the red/white kerb strips slow the car instead (read by game.js)
+      worldSlowZones = [[0, 1, TRACK_W / 2 + 0.55, 0.62], [0, 1, -(TRACK_W / 2 + 0.55), 0.62]];
+    }
     }
 
     // skid marks
@@ -2454,6 +2566,7 @@
     function barrierAt(t, side) {
       if (NIGHT) return WALL_LAT;
       if (SKY) return null; // open edges: fall off, game.js pops you back
+      if (THEME && THEME.id === 'beach') return null; // beach has no fences: kerbs slow you, sand stops you
       for (let i = 0; i < FENCE_SEGS.length; i++) {
         const s = FENCE_SEGS[i];
         if (s[2] === side && t >= s[0] && t <= s[1]) return FENCE_LAT;
