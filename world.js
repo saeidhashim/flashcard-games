@@ -1148,6 +1148,7 @@
         });
       })();
     }
+
     if (!NIGHT && !DESERT && !SKY) {
     [[-39, -124, 1.4], [36, -115, 1.1], [124, -52, 1.5], [104, 72, 1.2], [26, 104, 1.6], [-78, 98, 1.1], [-124, 26, 1.4], [-104, -65, 1.0], [0, -39, 0.9], [16, 36, 0.8], [-31, 13, 1.0], [72, -13, 1.2], [-59, -20, 0.9]]
       .forEach(p => { if (farFromTrack(p[0], p[1], TRACK_W / 2 + 5)) tree(p[0], p[1], p[2]); });
@@ -1971,6 +1972,285 @@
       return null;
     }
 
+
+    // ---------- liveliness pass: motion + critters per theme ----------
+    (function liveliness() {
+      const std = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, flatShading: true }, o || {}));
+      function mkBalloon(c1, c2, s) {
+        const g = new THREE.Group();
+        const env = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8), std(c1)); env.scale.y = 1.12; g.add(env);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(2.68, 2.68, 0.9, 10, 1, true), std(c2, { side: THREE.DoubleSide })); g.add(band);
+        const bask = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), std(0x8A5A3A)); bask.position.y = -3.6; g.add(bask);
+        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 4), std(0x8A5A3A)); rope.position.y = -2.6; g.add(rope);
+        g.scale.setScalar(s || 1); return g;
+      }
+      function mkBird(c, span) {
+        const g = new THREE.Group();
+        const m = std(c, { side: THREE.DoubleSide });
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 5), m); body.rotation.x = Math.PI / 2; g.add(body);
+        const pL = new THREE.Group(), pR = new THREE.Group();
+        const wl = new THREE.Mesh(new THREE.PlaneGeometry(span, 0.42), m); wl.position.x = -span / 2; pL.add(wl);
+        const wr = wl.clone(); wr.position.x = span / 2; pR.add(wr);
+        g.add(pL); g.add(pR); g.userData = { pL: pL, pR: pR };
+        return g;
+      }
+      function circling(g, cx, cz, r, y, speed, ph, flap, amp) {
+        anim.push((dt, t) => {
+          const a = t * speed + ph;
+          g.position.set(cx + Math.cos(a) * r, y + Math.sin(t * 0.7 + ph) * 1.2, cz + Math.sin(a) * r);
+          g.rotation.y = -a - Math.PI / 2 + (speed < 0 ? Math.PI : 0);
+          const w = Math.sin(t * flap + ph) * amp;
+          g.userData.pL.rotation.z = w; g.userData.pR.rotation.z = -w;
+        });
+      }
+      if (THEME && THEME.id === 'candy') {
+        // bobbing candy balloons overhead
+        const cols = [[0xFF6FA5, 0xFFFFFF], [0x7BE0C3, 0xFFD23F], [0xFFD23F, 0xFF8A66], [0xC9B8EF, 0xFFFFFF], [0xFF8A66, 0x7BE0C3], [0x7BE0C3, 0xFFFFFF]];
+        for (let i = 0; i < 6; i++) {
+          const a = i / 6 * Math.PI * 2 + 0.7, r = 60 + ((i * 43) % 80);
+          const x = Math.cos(a) * r, z = Math.sin(a) * r, y = 20 + (i % 3) * 5;
+          if (!farFromTrack(x, z, 12)) continue;
+          const b = mkBalloon(cols[i][0], cols[i][1], 1); b.position.set(x, y, z); root.add(b);
+          anim.push((dt, t) => { b.position.y = y + Math.sin(t * 0.5 + i * 1.7) * 1.8; b.position.x = x + Math.sin(t * 0.22 + i) * 2.5; b.rotation.y = Math.sin(t * 0.3 + i) * 0.3; });
+        }
+        // candy sparkles drifting up
+        (function () {
+          const n = 90, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), seed = [];
+          const pal = [[1, 0.62, 0.78], [1, 0.85, 0.35], [0.55, 0.9, 0.8], [1, 1, 1]];
+          for (let i = 0; i < n; i++) {
+            pos[i * 3] = (Math.random() - 0.5) * 300; pos[i * 3 + 1] = Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * 300;
+            const c = pal[i % 4]; col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+            seed.push(0.4 + Math.random());
+          }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          root.add(new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 0.55, transparent: true, opacity: 0.85, sizeAttenuation: true })));
+          anim.push((dt, t) => {
+            const a = g.attributes.position.array;
+            for (let i = 0; i < n; i++) {
+              a[i * 3 + 1] += dt * 2.2 * seed[i]; a[i * 3] += Math.sin(t * 0.8 + i) * dt * 1.2;
+              if (a[i * 3 + 1] > 42) a[i * 3 + 1] = 0.5;
+            }
+            g.attributes.position.needsUpdate = true;
+          });
+        })();
+      }
+      if (THEME && THEME.id === 'ice') {
+        // penguins waddling on the snow banks
+        for (let i = 0; i < 3; i++) {
+          const a = i / 3 * Math.PI * 2 + 1.3, r = 40 + ((i * 31) % 50);
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          if (!farFromTrack(x, z, TRACK_W / 2 + 4)) continue;
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), std(0x2A3442)); body.scale.y = 1.25; body.position.y = 0.7; g.add(body);
+          const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), std(0xFFFFFF)); belly.scale.set(0.8, 1.05, 0.6); belly.position.set(0, 0.66, 0.24); g.add(belly);
+          const beak = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 6), std(0xFF9A3A)); beak.rotation.x = Math.PI / 2; beak.position.set(0, 1.0, 0.55); g.add(beak);
+          const fL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.5), std(0xFF9A3A)); fL.position.set(-0.2, 0.06, 0.1); g.add(fL);
+          const fR = fL.clone(); fR.position.x = 0.2; g.add(fR);
+          g.position.set(x, 0, z); root.add(g);
+          anim.push((dt, t) => {
+            const w = Math.sin(t * 0.55 + i * 2.1), wl = Math.sin(t * 6 + i);
+            g.position.x = x + w * 4; g.position.z = z + Math.cos(t * 0.55 + i * 2.1) * 2;
+            g.rotation.y = Math.atan2(Math.cos(t * 0.55 + i * 2.1), -Math.sin(t * 0.55 + i * 2.1)) + Math.PI / 2;
+            g.rotation.z = wl * 0.14;
+          });
+        }
+      }
+      if (THEME && THEME.id === 'forest') {
+        // falling leaves
+        (function () {
+          const n = 90, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), seed = [];
+          const pal = [[1, 0.72, 0.28], [0.85, 0.95, 0.4], [1, 0.5, 0.35], [0.6, 0.85, 0.35]];
+          for (let i = 0; i < n; i++) {
+            pos[i * 3] = (Math.random() - 0.5) * 300; pos[i * 3 + 1] = Math.random() * 26 + 4; pos[i * 3 + 2] = (Math.random() - 0.5) * 300;
+            const c = pal[i % 4]; col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+            seed.push(0.4 + Math.random());
+          }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          root.add(new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 0.6, transparent: true, opacity: 0.9, sizeAttenuation: true })));
+          anim.push((dt, t) => {
+            const a = g.attributes.position.array;
+            for (let i = 0; i < n; i++) {
+              a[i * 3 + 1] -= dt * 2.6 * seed[i]; a[i * 3] += Math.sin(t * 1.4 + i) * dt * 2.2;
+              if (a[i * 3 + 1] < 0.2) a[i * 3 + 1] = 26 + (i % 5);
+            }
+            g.attributes.position.needsUpdate = true;
+          });
+        })();
+        // butterflies over the infield
+        for (let i = 0; i < 4; i++) {
+          const cx = (i % 2 ? 1 : -1) * (25 + i * 12), cz = ((i * 47) % 60) - 30;
+          if (!farFromTrack(cx, cz, 10)) continue;
+          const g = new THREE.Group();
+          const wingM = std([0xFF8A66, 0xC9B8EF, 0xFFD23F, 0x7BE0C3][i], { side: THREE.DoubleSide });
+          const pL = new THREE.Group(), pR = new THREE.Group();
+          const wl = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.42), wingM); wl.position.x = -0.28; pL.add(wl);
+          const wr = wl.clone(); wr.position.x = 0.28; pR.add(wr);
+          const bd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 5), std(0x3A3038)); bd.rotation.x = Math.PI / 2; g.add(bd);
+          g.add(pL); g.add(pR); root.add(g);
+          anim.push((dt, t) => {
+            const a = t * 0.35 + i * 1.9;
+            g.position.set(cx + Math.cos(a) * 7, 1.8 + Math.sin(t * 0.9 + i) * 0.9, cz + Math.sin(a * 1.3) * 6);
+            g.rotation.y = -a;
+            const w = Math.sin(t * 14 + i) * 0.9;
+            pL.rotation.z = w; pR.rotation.z = -w;
+          });
+        }
+      }
+      if (THEME && THEME.id === 'volcano') {
+        // lava bombs bursting from the crater (same crater spot the volcano block picks)
+        let vx = 26, vz = 96;
+        for (let tries = 0; tries < 8 && !farFromTrack(vx, vz, 44); tries++) { vx += 34; vz = -vz; }
+        if (farFromTrack(vx, vz, 44)) {
+          const bombs = [];
+          for (let i = 0; i < 8; i++) {
+            const b = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 5), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xFF8A3A : 0xFFD23F }));
+            root.add(b); bombs.push({ m: b, dx: Math.cos(i * 0.9) * (4 + (i % 3) * 2), dz: Math.sin(i * 1.3) * (4 + (i % 3) * 2), ph: i * 0.17 });
+          }
+          anim.push((dt, t) => {
+            bombs.forEach(b => {
+              const age = ((t * 0.55 + b.ph) % 1.6);
+              if (age > 1.15) { b.m.visible = false; return; }
+              b.m.visible = true;
+              b.m.position.set(vx + b.dx * age, 37 + 16 * age - 13 * age * age, vz + b.dz * age);
+              b.m.scale.setScalar(1 - age * 0.5);
+            });
+          });
+        }
+      }
+      if (DESERT) {
+        // tumbleweeds bouncing across the dunes
+        for (let i = 0; i < 3; i++) {
+          const weed = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 0), std(0xA97E4E, { wireframe: true }));
+          const z = -60 + i * 55, sp = 6 + i * 1.7, off = i * 90;
+          if (!farFromTrack(-100, z, 10)) continue;
+          root.add(weed);
+          anim.push((dt, t) => {
+            const x = ((t * sp + off) % 360) - 180;
+            weed.position.set(x, 0.85 + Math.abs(Math.sin(t * 3 + i)) * 0.7, z);
+            weed.rotation.z -= dt * 4; weed.rotation.x += dt * 1.5;
+          });
+        }
+        // vultures circling high
+        for (let i = 0; i < 2; i++) {
+          const v = mkBird(0x4A3A34, 1.5); v.scale.setScalar(1.6); root.add(v);
+          circling(v, 20, 30, 55 + i * 22, 42 + i * 7, (i ? -0.14 : 0.11), i * 2.4, 1.2, 0.18);
+        }
+      }
+      if (THEME && THEME.id === 'space') {
+        // UFO cruise
+        const ufo = new THREE.Group();
+        const disc = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 6), std(0xB8C4D8, { roughness: 0.35 })); disc.scale.y = 0.32; ufo.add(disc);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+          std(0x7FE8FF, { emissive: 0x3AC8E8, emissiveIntensity: 0.6, transparent: true, opacity: 0.9 })); dome.position.y = 0.45; ufo.add(dome);
+        const blink = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 5), new THREE.MeshBasicMaterial({ color: 0xFF5A6E })); blink.position.y = -0.75; ufo.add(blink);
+        root.add(ufo);
+        anim.push((dt, t) => {
+          const a = t * 0.16;
+          ufo.position.set(Math.cos(a) * 120, 34 + Math.sin(t * 0.8) * 3, Math.sin(a) * 120);
+          ufo.rotation.y = -a - Math.PI / 2; ufo.rotation.z = 0.18;
+          blink.material.color.setHex(Math.sin(t * 5) > 0 ? 0xFF5A6E : 0x7FE8FF);
+        });
+        // shooting stars
+        const shooters = [];
+        for (let i = 0; i < 3; i++) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xC9E8FF, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+          sp.scale.set(16, 1.8, 1); root.add(sp); shooters.push(sp);
+        }
+        anim.push((dt, t) => {
+          shooters.forEach((sp, i) => {
+            const cyc = (t * 0.14 + i * 0.39) % 1;
+            if (cyc < 0.1) {
+              const k = cyc / 0.1;
+              sp.position.set(-170 + k * 340, 95 - k * 34, -130 + i * 95);
+              sp.material.opacity = Math.sin(k * Math.PI) * 0.9;
+            } else sp.material.opacity = 0;
+          });
+        });
+      }
+      if (NIGHT) {
+        // sweeping searchlights + blinking aviation lights on the skyline
+        for (let i = 0; i < 2; i++) {
+          const a = i * 2.4 + 0.8, r = 130 + i * 40;
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          if (!farFromTrack(x, z, 16)) continue;
+          const pivot = new THREE.Group();
+          const beam = new THREE.Mesh(new THREE.ConeGeometry(7, 95, 8, 1, true),
+            new THREE.MeshBasicMaterial({ color: 0xFFF6D8, transparent: true, opacity: 0.10, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          beam.rotation.x = Math.PI; beam.position.y = 47.5; pivot.add(beam);
+          pivot.position.set(x, 0, z); root.add(pivot);
+          anim.push((dt, t) => { pivot.rotation.y += dt * (0.22 + i * 0.08); pivot.rotation.z = 0.42 + Math.sin(t * 0.5 + i * 2) * 0.22; });
+        }
+        const blinkers = [];
+        for (let i = 0; i < 8; i++) {
+          const a = i / 8 * Math.PI * 2 + 0.4, r = 150 + ((i * 47) % 70);
+          const b = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 5), new THREE.MeshBasicMaterial({ color: 0xFF3A3A, transparent: true, fog: false }));
+          b.position.set(Math.cos(a) * r, 42 + (i % 4) * 9, Math.sin(a) * r); root.add(b); blinkers.push(b);
+        }
+        anim.push((dt, t) => { blinkers.forEach((b, i) => { b.material.opacity = (Math.sin(t * 2.4 + i * 1.1) > 0.4) ? 1 : 0.15; }); });
+      }
+      if (THEME && THEME.id === 'beach') {
+        // seagulls over the shore
+        for (let i = 0; i < 4; i++) {
+          const g = mkBird(0xFFFFFF, 1.15); root.add(g);
+          circling(g, (i % 2 ? 40 : -50), (i * 37) % 70 - 35, 26 + i * 9, 13 + (i % 3) * 3, (i % 2 ? -0.22 : 0.18), i * 1.7, 7, 0.55);
+        }
+        // little sailboats drifting on the sea
+        for (let i = 0; i < 2; i++) {
+          const boat = new THREE.Group();
+          const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, 1.1), std(i ? 0xFF8A66 : 0x4FC8E8)); hull.position.y = 0.35; boat.add(hull);
+          const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3, 5), std(0x8A6A44)); mast.position.y = 2.1; boat.add(mast);
+          const sail = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.4, 4), std(0xFFFFFF, { side: THREE.DoubleSide })); sail.scale.z = 0.12; sail.position.y = 2.3; boat.add(sail);
+          root.add(boat);
+          const cx = i ? 150 : -160, cz = i ? -140 : 120, r = 26 + i * 10;
+          anim.push((dt, t) => {
+            const a = t * (0.05 + i * 0.02) + i * 2.5;
+            boat.position.set(cx + Math.cos(a) * r, -1.5 + Math.sin(t * 1.1 + i) * 0.3, cz + Math.sin(a) * r);
+            boat.rotation.y = -a - Math.PI / 2; boat.rotation.z = Math.sin(t * 0.9 + i) * 0.08;
+          });
+        }
+      }
+      if (THEME && THEME.id === 'dubai') {
+        // hot-air balloons drifting over the city
+        const cols = [[0xFFD23F, 0xFF8A66], [0x4FC8E8, 0xFFFFFF], [0xFF5A6E, 0xFFD23F], [0x9FE8CF, 0xFFFFFF]];
+        for (let i = 0; i < 4; i++) {
+          const b = mkBalloon(cols[i][0], cols[i][1], 1.7);
+          const z = -110 + i * 70, y = 30 + (i % 2) * 12, off = i * 95;
+          root.add(b);
+          anim.push((dt, t) => {
+            b.position.set(((t * 2.2 + off) % 440) - 220, y + Math.sin(t * 0.4 + i) * 2, z);
+            b.rotation.y = Math.sin(t * 0.25 + i) * 0.4;
+          });
+        }
+      }
+      if (SKY) {
+        // pastel sparkle dust swirling along the ribbon
+        const n = 120, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), base = [];
+        const pal = [[1, 0.54, 0.72], [1, 0.82, 0.25], [0.48, 0.88, 0.77], [0.49, 0.51, 0.99], [1, 1, 1]];
+        for (let i = 0; i < n; i++) {
+          const f = frameAt(i / n);
+          const lat = (Math.random() - 0.5) * TRACK_W * 1.7;
+          const x = f.p.x + f.nx * lat, z = f.p.z + f.nz * lat, y = f.p.y + 0.8 + Math.random() * 3.2;
+          base.push([x, y, z]); pos.set([x, y, z], i * 3);
+          const c = pal[i % 5]; col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const pts = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 0.5, transparent: true, opacity: 0.9, sizeAttenuation: true }));
+        root.add(pts);
+        anim.push((dt, t) => {
+          const a = g.attributes.position.array;
+          for (let i = 0; i < n; i++) {
+            a[i * 3] = base[i][0] + Math.sin(t * 0.8 + i * 1.3) * 0.9;
+            a[i * 3 + 1] = base[i][1] + Math.sin(t * 0.6 + i) * 0.7;
+            a[i * 3 + 2] = base[i][2] + Math.cos(t * 0.7 + i * 2.1) * 0.9;
+          }
+          g.attributes.position.needsUpdate = true;
+          pts.material.opacity = 0.7 + Math.sin(t * 1.8) * 0.25;
+        });
+      }
+    })();
     return {
       id: def.id,
       name: def.name,
