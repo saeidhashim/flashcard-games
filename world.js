@@ -203,6 +203,7 @@
     const anim = []; // fns(dt, t)
     const startLamps = []; // gantry start-light lamp materials (world.startLights drives them)
     let worldSlowZones = null; // [{t0,t1,latC,latHW}] patches that slow the car (GLACIER PASS snow)
+    const lavaDrops = []; // VOLCANO RIDGE falling lava drops (game.js reads positions for car hits)
 
     function circleTexture(draw) {
       const cv = document.createElement('canvas'); cv.width = cv.height = 256;
@@ -2808,6 +2809,48 @@
             }).catch(() => {});
         });
       })();
+      // ---------- VOLCANO RIDGE identity: falling lava drops that splat on the road and burn cars they hit ----------
+      if (def.id === 'coaster') {
+        const ND = 7, geoD = new THREE.SphereGeometry(1, 10, 8);
+        for (let i = 0; i < ND; i++) {
+          const mat = new THREE.MeshStandardMaterial({ color: 0xFF5A1E, emissive: 0xFF7A2A, emissiveIntensity: 1.4, roughness: 0.4, flatShading: true });
+          const m = new THREE.Mesh(geoD, mat);
+          m.visible = false; root.add(m);
+          lavaDrops.push({ m: m, t: 0, lat: 0, y0: 0, ph: 'wait', wt: Math.random() * 3, ft: 0, x: 0, y: -999, z: 0, r: 1.6 });
+        }
+        anim.push((dt, tm) => {
+          for (let i = 0; i < lavaDrops.length; i++) {
+            const d = lavaDrops[i];
+            if (d.ph === 'wait') {
+              d.wt -= dt; d.m.visible = false; d.y = -999;
+              if (d.wt <= 0) {
+                d.t = Math.random(); d.lat = (Math.random() - 0.5) * (TRACK_W - 6);
+                const f = frameAt(d.t);
+                d.x = f.p.x + f.nx * d.lat; d.z = f.p.z + f.nz * d.lat; d.y0 = f.p.y;
+                d.ph = 'fall'; d.ft = 0;
+              }
+            } else if (d.ph === 'fall') {
+              d.ft += dt;
+              const H = 26, T = 1.15, k = Math.min(1, d.ft / T);
+              d.y = d.y0 + H * (1 - k * k);
+              d.m.visible = true;
+              d.m.position.set(d.x, d.y, d.z);
+              const s = 0.9 + k * 0.5;
+              d.m.scale.set(s, s * (1 + k * 0.9), s); // stretch as it falls
+              if (k >= 1) { d.ph = 'splat'; d.ft = 0; }
+            } else { // splat: flat glowing puddle that fades out
+              d.ft += dt;
+              const k = Math.min(1, d.ft / 0.8);
+              d.y = d.y0 + 0.1;
+              d.m.position.set(d.x, d.y, d.z);
+              const s = 1.4 + k * 1.8;
+              d.m.scale.set(s, 0.35 * (1 - k * 0.6), s);
+              d.m.material.emissiveIntensity = 1.6 * (1 - k);
+              if (k >= 1) { d.ph = 'wait'; d.wt = 1.2 + Math.random() * 2.6; d.m.visible = false; d.y = -999; d.m.material.emissiveIntensity = 1.4; }
+            }
+          }
+        });
+      }
     })();
     return {
       id: def.id,
@@ -2817,6 +2860,7 @@
       tracker: tracker,
       barrierAt: barrierAt,
       slowZones: worldSlowZones,
+      lavaDrops: lavaDrops,
       obstacles: obstacles,
       group: root,
       startLights: {
