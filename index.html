@@ -194,12 +194,6 @@ body[data-screen="race"].touchon #touchui{display:block}
 #btnGas{right:22px;bottom:22px;width:88px;height:132px;background:#5EE6AC;background-image:repeating-linear-gradient(0deg,rgba(20,23,26,.13) 0 5px,transparent 5px 13px)}
 #btnBrake{right:122px;bottom:22px;width:100px;height:96px;background:#FF9DB8;background-image:repeating-linear-gradient(0deg,rgba(20,23,26,.13) 0 5px,transparent 5px 13px)}
 #btnDrift{right:32px;bottom:170px;background:#FFE08A;width:76px;height:56px;font-size:11px}
-#btnNitro{right:32px;bottom:242px;background:#C9A6FF;width:76px;height:56px;font-size:11px}
-#btnNitro.cd{opacity:.45}
-#nitroPill{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:7;background:#fff;border:2.5px solid #14171A;border-radius:999px;box-shadow:3px 3px 0 #14171A;padding:8px 18px;font-family:'Space Mono',monospace;font-weight:700;font-size:12px;letter-spacing:2px;color:#14171A;display:none}
-body[data-screen="race"] #nitroPill{display:block}
-#nitroPill.on{background:#C9A6FF}
-#nitroPill.cd{opacity:.55}
 /* ---------- banner ---------- */
 #banner{position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:20;background:#FF5A6E;color:#fff;border:2.5px solid #14171A;border-radius:14px;box-shadow:4px 4px 0 #14171A;padding:12px 22px;font-family:'Space Mono',monospace;font-weight:700;font-size:13px;letter-spacing:2px;display:none}
 @media (max-width:760px){
@@ -304,12 +298,10 @@ body[data-screen="race"] #nitroPill{display:block}
   </div>
   <div class="minimap"><svg width="128" height="128" id="mmsvg"></svg></div>
   <div class="brand">FLASHCARD GAMES · FLASHCARD GP</div>
-  <div class="hint">W A S D DRIVE · SPACE DRIFT · SHIFT NITRO · M SOUND</div>
-  <div id="nitroPill">NITRO READY · SHIFT</div>
+  <div class="hint">W A S D DRIVE · SPACE DRIFT · M SOUND</div>
   <div id="touchui">
     <div id="wheel"><div class="rim"></div><div class="spoke s1"></div><div class="spoke s2"></div><div class="spoke s3"></div><div class="hub"></div></div>
     <div class="tpedal" id="btnDrift">DRIFT</div>
-    <div class="tpedal" id="btnNitro">NITRO</div>
     <div class="tpedal" id="btnBrake">BRAKE</div>
     <div class="tpedal" id="btnGas">GAS</div>
   </div>
