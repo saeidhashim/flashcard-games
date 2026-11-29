@@ -18,14 +18,17 @@
   function vantaUnlocked() { return raceWins() >= 3; }
   function solarisUnlocked() { return raceWins() >= 5; }
   function jetUnlocked() { return raceWins() >= 10; }
+  function cupUnlocked() { try { return localStorage.getItem('fcg_wc_champion') === '1'; } catch (e) { return false; } }
+  if (Q.get('wcchamp')) try { localStorage.setItem('fcg_wc_champion', '1'); } catch (e) {} // test hook
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
     if (saved) cfg = Object.assign(cfg, saved);
-    if (Q.get('model') && FCG_car.MODELS[Q.get('model')] && (Q.get('model') !== 'vanta' || vantaUnlocked()) && (Q.get('model') !== 'solaris' || solarisUnlocked()) && (Q.get('model') !== 'jet' || jetUnlocked())) cfg.model = Q.get('model');
+    if (Q.get('model') && FCG_car.MODELS[Q.get('model')] && (Q.get('model') !== 'vanta' || vantaUnlocked()) && (Q.get('model') !== 'solaris' || solarisUnlocked()) && (Q.get('model') !== 'jet' || jetUnlocked()) && (Q.get('model') !== 'cup' || cupUnlocked())) cfg.model = Q.get('model');
     if (Q.get('plate')) cfg.plate = Q.get('plate').toUpperCase().slice(0, 13);
     if (cfg.model === 'vanta' && !vantaUnlocked()) cfg.model = 'apex';
     if (cfg.model === 'solaris' && !solarisUnlocked()) cfg.model = 'apex';
     if (cfg.model === 'jet' && !jetUnlocked()) cfg.model = 'apex';
+    if (cfg.model === 'cup' && !cupUnlocked()) cfg.model = 'apex';
   } catch (e) {}
 
   // ---------- three.js boot ----------
@@ -167,6 +170,34 @@
         setTimeout(finishShot, 1200);
         return;
       }
+    }
+    else if (TEST.shot === 'stad') {
+      // static stadium vantage: camera anchored to the track frame, debug-only
+      step(() => race.elapsed > (parseFloat(Q.get('t') || '1')));
+      const c = world.curve;
+      const s = ((parseFloat(Q.get('s') || '0.035')) % 1 + 1) % 1;
+      const ls = ((parseFloat(Q.get('ls') || '0.02')) % 1 + 1) % 1;
+      const dist = parseFloat(Q.get('dist') || '60');
+      const h = parseFloat(Q.get('h') || '30');
+      const side = parseFloat(Q.get('side') || '-1');
+      const loff = parseFloat(Q.get('loff') || '0');
+      const p = c.getPointAt(s), tan = c.getTangentAt(s);
+      const hl = Math.hypot(tan.x, tan.z) || 1;
+      const nx = -tan.z / hl, nz = tan.x / hl;
+      camera.position.set(p.x + nx * side * dist, p.y + h, p.z + nz * side * dist);
+      const lp = c.getPointAt(ls), ltan = c.getTangentAt(ls);
+      const lhl = Math.hypot(ltan.x, ltan.z) || 1;
+      const lnx = -ltan.z / lhl, lnz = ltan.x / lhl;
+      const lh = parseFloat(Q.get('lh') || '0');
+      camera.lookAt(lp.x + lnx * loff, lp.y + lh, lp.z + lnz * loff);
+      const fv = parseFloat(Q.get('fov') || '0');
+      if (fv > 0) { camera.fov = fv; camera.updateProjectionMatrix(); }
+    }
+    if (TEST.shot === 'stad' || TEST.shot === 'race2' || TEST.shot === 'race') {
+      // let async world models (stadium/trophy GLBs) land before pinning the frame
+      window.__shotDone = true;
+      setTimeout(finishShot, 2600);
+      return;
     }
     finishShot();
   }
@@ -424,7 +455,7 @@
     const el = $('modelSw');
     el.innerHTML = '';
     Object.keys(FCG_car.MODELS).forEach(k => {
-      const locked = (k === 'vanta' && !vantaUnlocked()) || (k === 'solaris' && !solarisUnlocked()) || (k === 'jet' && !jetUnlocked());
+      const locked = (k === 'vanta' && !vantaUnlocked()) || (k === 'solaris' && !solarisUnlocked()) || (k === 'jet' && !jetUnlocked()) || (k === 'cup' && !cupUnlocked());
       const need = k === 'jet' ? 10 : k === 'solaris' ? 5 : 3;
       const previewing = locked && previewModel === k;
       const d = document.createElement('div');
@@ -432,8 +463,8 @@
       d.style.cssText = 'padding:8px 12px;font-size:12px' + (cfg.model === k && !previewing ? ';background:#14171A;color:#fff' : '')
         + (previewing ? ';background:#7C83FD;color:#fff' : '')
         + (locked && !previewing ? ';opacity:0.75;cursor:pointer' : '');
-      d.textContent = locked ? (FCG_car.MODELS[k].label + ' \u{1F512} ' + raceWins() + '/' + need + ' WINS' + (previewing ? ' \u00B7 PREVIEW' : '')) : FCG_car.MODELS[k].label;
-      if (locked) d.onclick = () => { previewModel = previewing ? null : k; modelRow(); refreshHero(); if (!previewing) banner('SHOWROOM PREVIEW - WIN ' + need + ' RACES TO UNLOCK THE ' + FCG_car.MODELS[k].label); };
+      d.textContent = locked ? (FCG_car.MODELS[k].label + (k === 'cup' ? ' \u{1F512} WIN THE WORLD CUP' : ' \u{1F512} ' + raceWins() + '/' + need + ' WINS') + (previewing ? ' \u00B7 PREVIEW' : '')) : FCG_car.MODELS[k].label;
+      if (locked) d.onclick = () => { previewModel = previewing ? null : k; modelRow(); refreshHero(); if (!previewing) banner(k === 'cup' ? 'SHOWROOM PREVIEW - WIN A RACE ON THE WORLD CUP MAP TO UNLOCK' : 'SHOWROOM PREVIEW - WIN ' + need + ' RACES TO UNLOCK THE ' + FCG_car.MODELS[k].label); };
       else d.onclick = () => { cfg.model = k; previewModel = null; saveCfg(); modelRow(); refreshHero(); };
       el.appendChild(d);
     });
@@ -483,6 +514,7 @@
       if (net.isHost || SOLO) {
         d.onclick = () => {
           track = t.id;
+          if (track === 'worldcup') setLaps(1); // WORLD CUP is one long run: 5 checkpoints, no laps
           renderMapPick();
           if (net.isHost && !SOLO) net.broadcast({ t: 'track', track: track });
         };
@@ -674,11 +706,12 @@
   let stateTimer = null;
 
   function soloStartMsg() {
+    const tr = Q.get('track') || track;
     return {
-      laps: parseInt(Q.get('laps') || laps, 10),
+      laps: parseInt(Q.get('laps') || (tr === 'worldcup' ? 1 : laps), 10),
       mode: Q.get('mode') || mode,
       qseed: (Math.random() * 1e9) >>> 0,
-      track: Q.get('track') || track,
+      track: tr,
       players: [
         { id: 'solo-me', name: myName(), car: carCfgForNet() },
         { id: 'bot1', name: 'MIA', car: { model: 'comet', body: 0xFF9DB8, smoke: 0xFFFFFF, stripe: 0xffffff } },
@@ -894,6 +927,7 @@
       setWins(w);
       if (w === 3) title = 'YOU WIN! VANTA GT UNLOCKED!';
       if (w === 5) title = 'YOU WIN! SOLARIS GT UNLOCKED!';
+      if (world && world.id === 'worldcup' && !cupUnlocked()) { try { localStorage.setItem('fcg_wc_champion', '1'); } catch (e) {} title = 'YOU WIN! WORLD CUP CAR UNLOCKED!'; }
       if (race && race.mode === 'death' && w < 5 && w !== 3) title = 'LAST CAR STANDING!';
     }
     $('resTitle').textContent = title;
