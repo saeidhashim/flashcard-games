@@ -175,13 +175,34 @@
   // Recorded studio commentary clips (voice/<id>.mp3). Falls back to the
   // browser voice for any clip that is missing, so nothing ever goes silent.
   const clipCache = {}; // id -> Audio | 'missing'
+  let clipJson = null, clipJsonTried = false;
+  function b64BlobUrl(b64) {
+    const bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+    for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([u8], { type: 'audio/mpeg' }));
+  }
+  function loadClipJson() {
+    if (clipJsonTried) return;
+    clipJsonTried = true;
+    clipJson = {};
+    ['voice1.json', 'voice2.json', 'voice3.json'].forEach(u =>
+      fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); })
+        .then(j => { Object.assign(clipJson, j); }).catch(() => {}));
+  }
+  loadClipJson();
   function commentClip(id, text) {
     if (!commentOn || muted) return;
+    loadClipJson();
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     let a = clipCache[id];
-    if (a === 'missing') { comment(text); return; }
+    if (a === 'missing') {
+      if (clipJson && clipJson[id]) { delete clipCache[id]; a = undefined; }
+      else { comment(text); return; }
+    }
     if (!a) {
-      a = new Audio('voice/' + id + '.mp3');
+      let src = 'voice/' + id + '.mp3';
+      if (clipJson && clipJson[id]) { try { src = b64BlobUrl(clipJson[id]); } catch (e) {} }
+      a = new Audio(src);
       a.onerror = () => { clipCache[id] = 'missing'; };
       clipCache[id] = a;
     }
