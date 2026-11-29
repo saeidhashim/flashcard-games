@@ -580,6 +580,9 @@
     };
     $('btnEdit').onclick = () => { garageFrom = 'lobby'; show('garage'); };
     $('btnLobbyHome').onclick = () => { try { net.destroy(); } catch (e) {} location.href = location.pathname; };
+    $('homeBtn').onclick = () => { $('leaveWrap').classList.add('on'); };
+    $('leaveStay').onclick = () => { $('leaveWrap').classList.remove('on'); };
+    $('leaveYes').onclick = () => { try { net.destroy(); } catch (e) {} location.href = location.pathname; };
     $('btnStart').onclick = () => {
       if (SOLO) { beginRace(soloStartMsg()); return; }
       const msg = {
