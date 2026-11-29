@@ -62,15 +62,21 @@
   }
 
   // per-frame: speedRatio 0..1+, throttle 0/1, drift 0..1
+  // 5-gear box: rpm sweeps inside each gear's speed band, steps down on upshift
+  const GEAR_TOP = [0.32, 0.55, 0.74, 0.88, 1.0];
   function engineTick(speedRatio, throttle, drift) {
     if (!unlocked || muted) return;
     if (engine) {
-      const f = 55 + speedRatio * 195;
+      let g = 1; while (g < 5 && speedRatio > GEAR_TOP[g - 1]) g++;
+      const lo = g === 1 ? 0 : GEAR_TOP[g - 2], hi = GEAR_TOP[g - 1];
+      const pos = hi === lo ? 1 : (speedRatio - lo) / (hi - lo);
+      const rpm = 0.25 + Math.max(0, Math.min(1, pos)) * 0.75;
+      const f = 55 + 195 * rpm;
       const t = ctx.currentTime;
       engine.o1.frequency.setTargetAtTime(f, t, 0.05);
       engine.o2.frequency.setTargetAtTime(f * 0.5 + 2, t, 0.05);
-      engine.lp.frequency.setTargetAtTime(320 + speedRatio * 900 + (throttle ? 250 : 0), t, 0.08);
-      engine.g.gain.setTargetAtTime(0.05 + (throttle ? 0.05 : 0.015) + speedRatio * 0.04, t, 0.08);
+      engine.lp.frequency.setTargetAtTime(320 + rpm * 900 + (throttle ? 250 : 0), t, 0.08);
+      engine.g.gain.setTargetAtTime(0.05 + (throttle ? 0.05 : 0.015) + rpm * 0.04, t, 0.08);
     }
     if (screechNode) {
       screechNode.g.gain.setTargetAtTime(Math.min(0.16, drift * 0.2), ctx.currentTime, 0.05);
