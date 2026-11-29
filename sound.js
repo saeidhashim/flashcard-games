@@ -168,7 +168,7 @@
     window.speechSynthesis.onvoiceschanged = pickVoice;
   }
   function comment(text) {
-    if (!commentOn || muted || !window.speechSynthesis) return;
+    if (muted || !window.speechSynthesis) return;
     try {
       const u = new SpeechSynthesisUtterance(text);
       if (voicePick) u.voice = voicePick;
@@ -197,7 +197,7 @@
   }
   loadClipJson();
   function commentClip(id, text) {
-    if (!commentOn || muted) return;
+    if (muted) return;
     loadClipJson();
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     let a = clipCache[id];
