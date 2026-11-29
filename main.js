@@ -362,16 +362,18 @@
   }
 
   function carCfgForMesh() {
+    if (previewModel) return { model: previewModel, body: 0x12141A, smoke: 0x4DF3FF, stripe: 0xffffff, plate: '' }; // showroom: signature look
     return { model: cfg.model, body: cfg.body, smoke: cfg.smoke, stripe: 0xffffff, plate: cfg.plate || '' };
   }
   function carCfgForNet() {
-    return carCfgForMesh();
+    return { model: cfg.model, body: cfg.body, smoke: cfg.smoke, stripe: 0xffffff, plate: cfg.plate || '' }; // never the showroom preview
   }
   function netCfgToMesh(c, cb) {
     cb({ model: c.model || 'apex', body: c.body, smoke: c.smoke, stripe: c.stripe || 0xffffff, plate: c.plate || '' });
   }
 
   function show(id) {
+    if (id !== 'garage') previewModel = null;
     document.body.dataset.screen = id;
     screen = id;
     ['home', 'garage', 'lobby', 'race', 'results'].forEach(s => $(s).classList.toggle('on', s === id));
@@ -411,16 +413,21 @@
     } catch (e) {}
   }
 
+  let previewModel = null; // showroom-only look at a locked car; never affects racing
   function modelRow() {
     const el = $('modelSw');
     el.innerHTML = '';
     Object.keys(FCG_car.MODELS).forEach(k => {
       const locked = k === 'vanta' && !vantaUnlocked();
+      const previewing = locked && previewModel === k;
       const d = document.createElement('div');
-      d.className = 'btn ghost' + (cfg.model === k ? ' selmodel' : '');
-      d.style.cssText = 'padding:8px 12px;font-size:12px' + (cfg.model === k ? ';background:#14171A;color:#fff' : '') + (locked ? ';opacity:0.55;cursor:not-allowed' : '');
-      d.textContent = locked ? ('VANTA GT \u{1F512} ' + raceWins() + '/3 WINS') : FCG_car.MODELS[k].label;
-      if (!locked) d.onclick = () => { cfg.model = k; saveCfg(); modelRow(); refreshHero(); };
+      d.className = 'btn ghost' + (cfg.model === k || previewing ? ' selmodel' : '');
+      d.style.cssText = 'padding:8px 12px;font-size:12px' + (cfg.model === k && !previewing ? ';background:#14171A;color:#fff' : '')
+        + (previewing ? ';background:#7C83FD;color:#fff' : '')
+        + (locked && !previewing ? ';opacity:0.75;cursor:pointer' : '');
+      d.textContent = locked ? ('VANTA GT \u{1F512} ' + raceWins() + '/3 WINS' + (previewing ? ' \u00B7 PREVIEW' : '')) : FCG_car.MODELS[k].label;
+      if (locked) d.onclick = () => { previewModel = previewing ? null : k; modelRow(); refreshHero(); if (!previewing) banner('SHOWROOM PREVIEW - WIN 3 RACES TO UNLOCK THE VANTA GT'); };
+      else d.onclick = () => { cfg.model = k; previewModel = null; saveCfg(); modelRow(); refreshHero(); };
       el.appendChild(d);
     });
   }
