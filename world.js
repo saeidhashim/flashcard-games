@@ -2441,7 +2441,7 @@
         }
         head.rotation.x = 0.55; g.add(head);
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0.85, color: 0xFFF2C0 }));
-        halo.position.y = 15; halo.scale.set(13, 13, 1); g.add(halo);
+        halo.position.y = 15; halo.scale.set(8, 8, 1); halo.material.opacity = 0.55; g.add(halo);
         const pool = new THREE.Mesh(new THREE.CircleGeometry(11, 20),
           new THREE.MeshBasicMaterial({ color: 0xFFE9B0, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false }));
         pool.rotation.x = -Math.PI / 2; pool.position.set(f.p.x - bx, 0.12, f.p.z - bz); g.add(pool);
