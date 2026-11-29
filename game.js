@@ -261,6 +261,23 @@
         if (this.nitro.left === 0) this.nitro.cd = 5;
       } else if (this.nitro.cd > 0) this.nitro.cd = Math.max(0, this.nitro.cd - dt);
       this._nitroHud();
+      // finish fireworks: bright shell bursts over the track ahead
+      if (this._fireworks > 0) {
+        this._fireworks -= dt;
+        const m = this.me;
+        if (m) {
+          const fwcols = [0xFF5A6E, 0xFFD23F, 0x5EE6AC, 0x7EC8FF, 0xC98FFF, 0xFFFFFF];
+          if (Math.random() < 0.16) {
+            const fxw = Math.sin(m.yaw), fzw = Math.cos(m.yaw);
+            const d = 6 + Math.random() * 12, s2 = (Math.random() - 0.5) * 14;
+            const bx = m.pos.x + fxw * d + fzw * s2, by = m.pos.y + 4 + Math.random() * 5, bz = m.pos.z + fzw * d - fxw * s2;
+            const col = fwcols[(Math.random() * fwcols.length) | 0];
+            for (let k = 0; k < 8; k++) {
+              this.smoke.emit(bx + (Math.random() - 0.5) * 3.2, by + (Math.random() - 0.5) * 3.2, bz + (Math.random() - 0.5) * 3.2, k === 0 ? 0xFFFFFF : col, 0.9 + Math.random() * 0.5, 0.9);
+            }
+          }
+        }
+      }
       this._tickBlasts(dt);
       if (this._camJolt > 0) this._camJolt = Math.max(0, this._camJolt - dt * 1.6);
 
@@ -337,6 +354,7 @@
             // rolling over the line at the start: lap 1 begins, no question
           } else if (m.lap >= this.laps) {
             m.finished = true; m.finishTime = this.raceTime;
+            this._fireworks = 3.4; // celebratory sky bursts over the finish
             if (window.FCG_sound) { FCG_sound.fanfare(); if (FCG_sound.crowdCheer) FCG_sound.crowdCheer(true); if (FCG_sound.comment) FCG_sound.comment('Chequered flag! What a drive!'); }
             if (this.hooks.onFinish) this.hooks.onFinish(m.finishTime);
           } else {
@@ -424,6 +442,7 @@
         if (this._fx === 'nitro') { this.nitro.left = 6; this._banner('NITRO!', 'small'); }
         if (this._fx === 'nitrocd') { this.nitro.cd = 3.6; }
         if (this._fx === 'finallap') this._banner('FINAL LAP!', 'big');
+        if (this._fx === 'fw') this._fireworks = 5;
         if (this._fx === 'streak') this._banner('STREAK x3!', 'small');
       }
     }
@@ -869,6 +888,11 @@
             this.smoke.emit(p.pos.x - fx * 1.8, sy, p.pos.z - fz * 1.8, p.carCfg.smoke || 0xffffff, 0.8 + slip);
           }
         } else if (vlen > 22 && Math.random() < 0.18) {
+          if (slip > 0.3 && Math.random() < 0.45) {
+            // hard drift: hot sparks off the rear tires
+            const sd = Math.random() < 0.5 ? 1 : -1;
+            this.smoke.emit(p.pos.x - fx * 1.9 + fz * sd * 0.9, sy - 0.1, p.pos.z - fz * 1.9 - fx * sd * 0.9, Math.random() < 0.6 ? 0xFFD84D : 0xFFF6E0, 0.28, 0.3);
+          }
           this.smoke.emit(p.pos.x - fx * 2.0, sy, p.pos.z - fz * 2.0, p.carCfg.smoke || 0xffffff, 0.35);
         }
       }
