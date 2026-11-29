@@ -998,6 +998,29 @@
         }
       }
 
+      // VOLCANO RIDGE: falling lava drops - a hit burns & slows the car for 2s
+      if (p._lavaT > 0) {
+        p._lavaT -= dt;
+        const LAVA_MAX = MAXF * 0.45;
+        if (p.speed > LAVA_MAX) p.speed = Math.max(LAVA_MAX, p.speed - 60 * dt);
+        if (Math.random() < 0.8) this.smoke.emit(p.pos.x - fx * 1.4 + (Math.random() - 0.5) * 1.2, p.pos.y + 0.7, p.pos.z - fz * 1.4 + (Math.random() - 0.5) * 1.2, Math.random() < 0.6 ? 0xFF6A1E : 0xFFC84D, 0.8);
+      } else {
+        const drops = this.world.lavaDrops || [];
+        for (let di = 0; di < drops.length; di++) {
+          const dr = drops[di];
+          if (dr.ph === 'wait') continue;
+          const ddx = p.pos.x - dr.x, ddz = p.pos.z - dr.z, rr = dr.r + 1.0;
+          if (ddx * ddx + ddz * ddz < rr * rr && dr.y > p.pos.y - 1 && dr.y < p.pos.y + 3.4) {
+            p._lavaT = 2;
+            p.speed *= 0.5;
+            this.smoke.emit(p.pos.x, p.pos.y + 0.7, p.pos.z, 0xFF5A1E, 2.0);
+            this.smoke.emit(p.pos.x, p.pos.y + 0.9, p.pos.z, 0xFFC84D, 1.4);
+            if (p === this.me && window.FCG_sound && FCG_sound.blast) FCG_sound.blast();
+            break;
+          }
+        }
+      }
+
       // tire-stack obstacles: bump and slow down
       const obs = this.world.obstacles || [];
       for (let oi = 0; oi < obs.length; oi++) {
