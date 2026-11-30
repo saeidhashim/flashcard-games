@@ -626,7 +626,8 @@
       const la = 0.015 + Math.min(0.02, p.speed * 0.0006);
       const lt = (p.t + la) % 1;
       const cp = this.world.curve.getPointAt(lt), ct = this.world.curve.getTangentAt(lt);
-      const ahead = { x: cp.x + (-ct.z) * p.aiLane, z: cp.z + ct.x * p.aiLane };
+      const aiM = this.world.hwAt ? Math.max(0, this.world.hwAt(lt) - 1.4) : 99, aiL = Math.max(-aiM, Math.min(aiM, p.aiLane));
+      const ahead = { x: cp.x + (-ct.z) * aiL, z: cp.z + ct.x * aiL };
       const wantYaw = Math.atan2(ahead.x - p.pos.x, ahead.z - p.pos.z);
       let dy = wantYaw - p.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
@@ -689,6 +690,7 @@
       const W = this.world.TRACK_W / 2;
       this._minePositions().forEach(([t, lat]) => {
         if (Math.abs(lat) > W - 0.9) return;
+        if (this.world.hwAt && this.world.hwAt(t) < W - 0.01) return; // PIRATE SHIP: keep the one-lane ship section clear
         const p = this.world.curve.getPointAt(t), tan = this.world.curve.getTangentAt(t);
         const nx = -tan.z, nz = tan.x;
         const x = p.x + nx * lat, z = p.z + nz * lat;
@@ -872,7 +874,7 @@
 
       // grass + soft wall + road height
       const tr = this.world.tracker.track(p.pos, p.t);
-      const hw = this.world.TRACK_W / 2;
+      const hw = this.world.hwAt ? this.world.hwAt(tr.t) : this.world.TRACK_W / 2;
 
       // RAINBOW ROAD: no barriers - tumble off the edge, 1s fall, pop back on track
       if (this.world.id === 'rainbow' || this.world.id === 'worldcup' || this.world.id === 'space') {
