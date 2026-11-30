@@ -75,6 +75,19 @@
         [-0.60, -1.05, 0]],
       mountains: [[5, 5, 40, 26], [-52, -40, 24, 15], [58, 52, 22, 14]]
     },
+    kingdom: {
+      id: 'kingdom', name: "CASTLE", blurb: 'castle, village & windmills', theme: 'kingdom',
+      fog: 0xCFE8F4, ground: 0x6CC04A,
+      ctrl: [
+        [-0.55, -1.25, 0], [0.00, -1.28, 0], [0.60, -1.25, 0],
+        [1.10, -1.10, 0.3], [1.45, -0.70, 0.8], [1.50, -0.25, 1.4],
+        [1.35, 0.20, 2.2], [1.30, 0.55, 2.6],
+        [1.15, 0.95, 2.2], [0.80, 1.22, 1.5], [0.30, 1.30, 1.0],
+        [-0.30, 1.30, 1.0], [-0.90, 1.30, 1.0], [-1.40, 1.22, 0.9],
+        [-1.62, 0.80, 0.6], [-1.58, 0.25, 0.3], [-1.35, -0.25, 0],
+        [-1.45, -0.75, 0], [-1.15, -1.05, 0], [-0.85, -1.22, 0]],
+      mountains: []
+    },
     desert: {
       id: 'desert', name: 'DESERT DASH', blurb: 'red rocks & rolling dunes',
       fog: 0xF0C48C, ground: 0xE9C67F,
@@ -197,6 +210,12 @@
         patch: [0xFFB3D9, 0xFFC9E6, 0xFF9FCB], flower: [0xFFFFFF, 0xFFD23F, 0x7BE0C3, 0xFF8A66],
         bushA: 0x9FE8CF, bushB: 0xB8F2DD, fence: 0xFFFFFF, tire: [0xFF6FA5, 0xFFFFFF, 0x7BE0C3],
         water: { tex: '#FFC2E4', falls: 0xFFD9F0, pool: 0xFFB8E2 } },
+      kingdom: { id: 'kingdom', tree: 'kit',
+        mtnA: 0x7FA66E, mtnB: 0x8FB87C, snow: 0xFFFFFF, rockA: 0x9AA0A8, rockB: 0x8A9098,
+        embank: 0x7A5A3A, pineT: 0x6B4A32, pine1: 0x2E8A4A, pine2: 0x3E9E58, rockProp: 0x9AA0A8,
+        hill1A: 0x6CC04A, hill1B: 0x7FD05A, hill2A: 0x62B642, hill2B: 0x74C650,
+        patch: [0x62B642, 0x74C650, 0x58AA3C], flower: [0xFFE08A, 0xFF8A66, 0xFFFFFF, 0xFF6FA5],
+        bushA: 0x3E9E58, bushB: 0x4EB068, fence: 0xB08A5A, tire: [0xE23B3B, 0xFFFFFF, 0x3E6FE2] },
       forest: { id: 'forest', tree: 'broadleaf',
         mtnA: 0x3E7A50, mtnB: 0x4E8A5E, snow: 0x9ED8A9, rockA: 0x5E7A5E, rockB: 0x506E52,
         embank: 0x6E5A44, pineT: 0x4A3626, pine1: 0x1E6A3C, pine2: 0x2A7A46, rockProp: 0x6E8A66,
@@ -590,13 +609,15 @@
       [-TRACK_W / 2 - 1.4, TRACK_W / 2 + 1.4].forEach(off => {
         const p = new THREE.Mesh(poleG, poleM); p.position.set(off, 3.5, 0); g.add(p);
       });
+      const KING = def.id === 'kingdom';
       const beam = new THREE.Mesh(new THREE.BoxGeometry(TRACK_W + 4.6, 1.7, 0.9),
-        new THREE.MeshStandardMaterial({ color: 0xFFE9A8, flatShading: true }));
+        new THREE.MeshStandardMaterial({ color: KING ? 0x7A4E2E : 0xFFE9A8, flatShading: true }));
       beam.position.y = 7; g.add(beam);
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128;
-      const ctx = cv.getContext('2d'); ctx.fillStyle = '#FFE9A8'; ctx.fillRect(0, 0, 1024, 128);
-      ctx.font = '84px "Archivo Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#14171A'; ctx.fillText('FLASHCARD GP', 512, 70);
+      const ctx = cv.getContext('2d'); ctx.fillStyle = KING ? '#A8232F' : '#FFE9A8'; ctx.fillRect(0, 0, 1024, 128);
+      if (KING) { ctx.strokeStyle = '#FFD23F'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 1008, 112); }
+      ctx.font = (KING ? 90 : 84) + 'px "Archivo Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = KING ? '#FFE9A8' : '#14171A'; ctx.fillText(KING ? "CASTLE" : 'FLASHCARD GP', 512, 70);
       const ban = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_W + 4.2, 1.45),
         new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
       ban.position.set(0, 7, 0.48); g.add(ban);
@@ -799,6 +820,7 @@
       g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.y = x * 1.7; root.add(g);
     }
     function tree(x, z, s) {
+      if (THEME && THEME.tree === 'kit') return; // CASTLE places Kenney trees itself
       if (!THEME) return pine(x, z, s);
       if (THEME.tree === 'lolly') return lolly(x, z, s);
       if (THEME.tree === 'broadleaf') return broadleaf(x, z, s);
@@ -1328,6 +1350,105 @@
         for (let i = 0; i <= 8; i++) for (const sd of [-1, 1]) { const p = beside((t0 + sp * i / 8) % 1, sd * 10.5, 0);
           root.add(mk(new THREE.CylinderGeometry(0.25, 0.3, 3, 6), mat(0xDCE0F5), p.x, p.y + 1.5, p.z)); root.add(mk(new THREE.SphereGeometry(0.5, 8, 6), emis(i % 2 ? 0x54E8FF : 0xFF5AD0, 1.2), p.x, p.y + 3.2, p.z)); }
       })();
+    }
+    if (THEME && THEME.id === 'kingdom') {
+      // ===== CASTLE: storybook countryside built from Kenney CC0 kits (Castle Kit 2.0, Fantasy Town Kit 2.0, Nature Kit 2.1; kenney.nl) =====
+      const SR = (function (s) { return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })(4242);
+      const W = (ux, uz) => ({ x: ux * R, z: uz * R });
+      const tAt = (ux, uz) => { let bt = 0, bd = 1e9; for (let i = 0; i < 900; i++) { const p = curve.getPointAt(i / 900), d = Math.hypot(p.x - ux * R, p.z - uz * R); if (d < bd) { bd = d; bt = i / 900; } } return bt; };
+      const off = (t, o) => { const f = frameAt(t); return { x: f.p.x + f.nx * o, y: f.p.y, z: f.p.z + f.nz * o, f: f }; };
+      const used = []; // footprints already taken: {x,z,r}
+      const free = (x, z, r) => farFromTrack(x, z, TRACK_W / 2 + r + 3) && used.every(u => Math.hypot(u.x - x, u.z - z) > u.r + r);
+      const claim = (x, z, r) => used.push({ x: x, z: z, r: r });
+      const KT = {};
+      const kitReady = (cb) => {
+        const go = () => {
+          const tex = window.FCG_KITTEX, man = new THREE.LoadingManager();
+          man.setURLModifier(u => { const m = /tex-(\w+)\.png/.exec(u); return m && tex[m[1]] ? tex[m[1]] : u; });
+          const ld = new THREE.GLTFLoader(man), keys = Object.keys(window.FCG_KIT); let n = keys.length;
+          keys.forEach(k => {
+            const b64 = window.FCG_KIT[k], bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            ld.parse(u8.buffer, '', g => { g.scene.traverse(o => { if (o.isMesh) { o.material.roughness = 1; o.material.metalness = 0; if (o.material.map) o.material.map.magFilter = THREE.NearestFilter; { const c = o.material.color; if (/^leafs/.test(o.material.name) && c.b > c.r) c.setRGB(c.r * 0.6, Math.min(c.g, 0.6) * 0.8, c.r * 0.5); } } }); KT[k] = g.scene; if (--n === 0) cb(); }, () => { if (--n === 0) cb(); });
+          });
+        };
+        if (window.FCG_KITDONE) go(); else { let left = 9; for (let i = 1; i <= 9; i++) { const s = document.createElement('script'); s.src = 'kit-' + i + '.js'; s.onload = () => { if (--left === 0) { window.FCG_KITDONE = 1; go(); } }; document.head.appendChild(s); } }
+      };
+      const K = (name) => KT[name] ? KT[name].clone() : new THREE.Group();
+      const drop = (name, x, z, s, ry, y) => { const o = K(name); o.scale.setScalar(s); o.position.set(x, y || 0, z); o.rotation.y = ry || 0; root.add(o); return o; };
+      // house = 4 wall faces round a solid core + roof; w x d cells, floors f, cell size c
+      const houseWalls = ['t_wall', 't_wall-window-shutters', 't_wall-window-shutters', 't_wall-window-small'];
+      function house(x, z, ry, w, d, f, c, tone) {
+        const g = new THREE.Group();
+        const core = new THREE.Mesh(new THREE.BoxGeometry(w - 0.12, f - 0.02, d - 0.12), new THREE.MeshStandardMaterial({ color: tone || 0xF3E3C3, roughness: 1, flatShading: true })); core.position.y = (f - 0.02) / 2; g.add(core);
+        const side = (dirx, dirz, ang, len, fn) => { for (let i = 0; i < len; i++) for (let fl = 0; fl < f; fl++) {
+          const nm = fn(i, fl, len); if (!nm) continue; const o = K(nm); const t = i - (len - 1) / 2;
+          o.position.set(dirx * (dirz ? w / 2 - 0.5 : w / 2 - 0.5) * 0 + (dirx ? dirx * (w / 2 - 0.5) : t), fl, dirz ? dirz * (d / 2 - 0.5) : t);
+          if (dirx) o.position.z = t; o.rotation.y = ang; g.add(o); } };
+        const pick = (door) => (i, fl, len) => (door && fl === 0 && i === Math.floor(len / 2)) ? 't_wall-door' : houseWalls[(i * 3 + fl * 2 + Math.floor(SR() * 4)) % 4];
+        side(1, 0, 0, d, pick(false)); side(-1, 0, Math.PI, d, pick(false)); side(0, 1, -Math.PI / 2, w, pick(false)); side(0, -1, Math.PI / 2, w, pick(true));
+        // roof: one gable per cell row along the long side
+        const along = w >= d;
+        for (let i = 0; i < (along ? w : d); i++) { const o = K('t_roof-high-gable'); const t = i - ((along ? w : d) - 1) / 2; o.position.set(along ? t : 0, f, along ? 0 : t); o.rotation.y = along ? 0 : Math.PI / 2; g.add(o); }
+        g.scale.setScalar(c); g.position.set(x, 0, z); g.rotation.y = ry; root.add(g); return g;
+      }
+      const yawL = (f) => f.yaw - Math.PI / 2; // rotation so a kit piece's local +x points along the road
+      kitReady(() => {
+        // ---------- ZONE 1: VILLAGE SQUARE (start straight) ----------
+        for (let i = 0; i < 9; i++) {
+          [-1, 1].forEach(sd => {
+            const t = (0.962 + i * 0.0155) % 1, p = off(t, sd * (21 + (i % 2) * 5)); const w = 1 + (i + (sd > 0 ? 1 : 0)) % 2, c = 5.2;
+            if (!free(p.x, p.z, 7)) return; claim(p.x, p.z, 7);
+            house(p.x, p.z, p.f.yaw + (sd > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.PI, w, 1, 2, c, [0xF3E3C3, 0xF7D9B0, 0xE9E4F5][i % 3]);
+          });
+        }
+        const fp = off(0.99, -34); drop('t_fountain-round', fp.x, fp.z, 7); claim(fp.x, fp.z, 8);
+        for (let i = 0; i < 4; i++) { const p = off((0.025 + i * 0.016) % 1, 16 * (i % 2 ? 1 : -1)); if (!free(p.x, p.z, 3)) continue; drop(i % 2 ? 't_stall-green' : 't_stall-red', p.x, p.z, 4, p.f.yaw + (i % 2 ? -1 : 1) * Math.PI / 2); claim(p.x, p.z, 3); }
+        for (let i = 0; i < 12; i++) { const t = (0.955 + i * 0.012) % 1; [-1, 1].forEach(sd => { const p = off(t, sd * 10.4); drop('t_lantern', p.x, p.z, 2.4, 0, p.y); }); }
+        // gantry towers at the start line
+        { const f = frameAt(0), pp = f.p; [-1, 1].forEach(sd => { const x = pp.x + f.nx * sd * 11.5, z = pp.z + f.nz * sd * 11.5, g = new THREE.Group();
+          const parts = ['c_tower-square-base', 'c_tower-square-mid-windows', 'c_tower-square-mid', 'c_tower-square-top-roof-high-windows']; parts.forEach((n, i) => { const o = K(n); o.position.y = i * 1.0; g.add(o); });
+          g.scale.setScalar(3.4); g.position.set(x, pp.y, z); root.add(g); drop('c_flag-pennant', x, z, 3.4, 0, pp.y + 13.6); }); }
+        // ---------- ZONE 2: RIVER, STONE BRIDGE, LAKE + WATERMILL ----------
+        (function river() {
+          const pts = [W(2.6, 0.45), W(2.0, 0.44), W(1.55, 0.42), W(1.32, 0.42), W(1.0, 0.36), W(0.7, 0.22), W(0.45, 0.0)].map(p => new THREE.Vector3(p.x, 0.15, p.z));
+          const cv = new THREE.CatmullRomCurve3(pts), N = 60, pos = [], idx = [];
+          for (let i = 0; i <= N; i++) { const p = cv.getPoint(i / N), tg = cv.getTangent(i / N), nx = -tg.z, nz = tg.x, w = 9; pos.push(p.x + nx * w, p.y, p.z + nz * w, p.x - nx * w, p.y, p.z - nz * w); if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+          root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x4AA6E0, roughness: 0.3, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })));
+          const lk = new THREE.Mesh(new THREE.CircleGeometry(26, 28), new THREE.MeshStandardMaterial({ color: 0x4AA6E0, roughness: 0.3, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2 })); lk.rotation.x = -Math.PI / 2; lk.position.set(W(0.3, -0.05).x, 0.16, W(0.3, -0.05).z); root.add(lk); claim(lk.position.x, lk.position.z, 28);
+          for (let i = 0; i < 6; i++) claim(cv.getPoint(i / 6 + 0.08).x, cv.getPoint(i / 6 + 0.08).z, 14);
+          const wm = W(0.3, -0.05); const m = drop('t_watermill', wm.x + 32, wm.z + 6, 6.5, Math.PI, 5); claim(wm.x + 32, wm.z + 6, 9);
+          // stone bridge under the road where it crosses
+          const tb = tAt(1.32, 0.42), f = frameAt(tb);
+          for (let k = -2; k <= 2; k++) { const q = frameAt(tb + k * 0.0085); const o = K('n_bridge_stoneRound'); o.scale.set(18, 18, 18); o.position.set(q.p.x, q.p.y - 5.6, q.p.z); o.rotation.y = yawL(q); root.add(o); }
+        })();
+        // ---------- ZONE 3: MEADOW + WINDMILL ----------
+        { const t = tAt(0.8, 1.22), p = off(t, 38); if (free(p.x, p.z, 16)) { claim(p.x, p.z, 16); drop('t_windmill', p.x, p.z, 11, p.f.yaw, 17); const b = K('t_cart'); } }
+        for (let i = 0; i < 90; i++) { const t = tAt(0.9 - (i % 30) * 0.03, 1.2 + (i % 5) * 0.02); const p = off(t, (SR() < 0.5 ? -1 : 1) * (11 + SR() * 16)); if (!free(p.x, p.z, 1.5)) continue; drop(['n_flower_redA', 'n_flower_purpleA', 'n_flower_yellowA'][i % 3], p.x, p.z, 7, SR() * 6); }
+        // ---------- ZONE 4: CASTLE GATEHOUSE (the road drives through it) ----------
+        (function castle() {
+          const tg = tAt(-0.9, 1.3), f = frameAt(tg), S = 20;
+          const gate = K('c_wall-doorway'); gate.scale.set(S, S, S * 1.9); gate.position.set(f.p.x, f.p.y - 0.5, f.p.z); gate.rotation.y = yawL(f); root.add(gate);
+          [-1, 1].forEach(sd => {
+            const o = off(tg, sd * 60), twr = new THREE.Group(); ['c_tower-hexagon-base', 'c_tower-hexagon-mid', 'c_tower-hexagon-roof'].forEach((n, i) => { const m = K(n); m.position.y = [0, 1.31, 1.77][i]; twr.add(m); });
+            twr.scale.setScalar(16); twr.position.set(o.x, 0, o.z); root.add(twr); claim(o.x, o.z, 14);
+            [1, 2].forEach(k => { const q = off(tg, sd * (24 + k * 12 * 0 + (k - 1) * 18)), w = K('c_wall'); w.scale.set(S * 0.6, S * 0.6, S * 0.6); w.position.set(q.x, 0, q.z); w.rotation.y = yawL(f); root.add(w); });
+          });
+          claim(f.p.x, f.p.z, 40);
+        })();
+        // ---------- ZONE 5: SIEGE CAMP ----------
+        { const t = tAt(-1.58, 0.25);
+          [['c_siege-catapult', 30, 6], ['c_siege-trebuchet', 44, 7], ['c_siege-catapult', 58, 6], ['c_siege-trebuchet', 40, 7]].forEach((m, i) => { const p = off((t + (i - 1.5) * 0.02 + 1) % 1, -m[1] * (i % 2 ? 1 : 0.9)); if (!free(p.x, p.z, 8)) return; claim(p.x, p.z, 8); drop(m[0], p.x, p.z, m[2] * 1.6, p.f.yaw + 1.2 * (i % 2 ? -1 : 1)); });
+          for (let i = 0; i < 4; i++) { const p = off((t + i * 0.012 + 0.03) % 1, 24 + (i % 2) * 8); if (!free(p.x, p.z, 4)) continue; claim(p.x, p.z, 4); drop('n_tent_smallClosed', p.x, p.z, 12, SR() * 6); }
+          const cf = off((t + 0.05) % 1, 26); drop('n_campfire_logs', cf.x, cf.z, 14); }
+        // ---------- TREES: kit trees scattered clear of the road, houses and water ----------
+        const TR = [['t_tree', 3.6], ['t_tree-high', 3.2], ['c_tree-large', 5.5], ['n_tree_default', 7], ['n_tree_fat', 7], ['n_tree_pineDefaultA', 7], ['n_tree_pineDefaultB', 7]];
+        for (let i = 0; i < 700 && used.length < 420; i++) {
+          const x = (SR() - 0.5) * 520, z = (SR() - 0.5) * 460, tr = TR[Math.floor(SR() * TR.length)], s = tr[1] * (0.8 + SR() * 0.6);
+          if (!free(x, z, 7)) continue; claim(x, z, 5);
+          drop(tr[0], x, z, s, SR() * 6.28);
+        }
+      });
     }
     if (THEME && THEME.id === 'ice') {
       // falling snow
