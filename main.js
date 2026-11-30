@@ -1051,7 +1051,8 @@
         const r = Math.max(sz.x, sz.z) * 0.72 + sz.y * 1.4 + 8;
         camera.position.set(ctr.x + r * 0.85, ctr.y + r * 0.62, ctr.z + r * 0.85);
         camera.lookAt(ctr.x, ctr.y, ctr.z);
-        window.__render = () => renderer.render(scene, camera); window.__render(); pinShot();
+        window.__render = () => renderer.render(scene, camera);
+        if (Q.get('track') === 'kingdom') setTimeout(() => { window.__render(); pinShot(); }, 2600); else { window.__render(); pinShot(); }
       }
       if (TEST.shot === 'falls') {
         camera.position.set(-10, 8, -78); camera.lookAt(9, 9, -34);
