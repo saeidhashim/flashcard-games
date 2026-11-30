@@ -1858,9 +1858,12 @@
           const ctx = cv.getContext('2d');
           ctx.fillStyle = '#2A3040'; ctx.fillRect(0, 0, 512, 80);
           ctx.strokeStyle = '#FFD23F'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, 504, 72);
-          ctx.fillStyle = '#FFD23F'; ctx.font = '900 40px "Archivo Black", sans-serif';
+          ctx.fillStyle = '#FFD23F';
+          const gateTxt = 'CHECKPOINT ' + (ci + 1) + ' - ' + cpNames[ci];
+          let gfs = 40; ctx.font = '900 ' + gfs + 'px "Archivo Black", sans-serif';
+          while (gfs > 16 && ctx.measureText(gateTxt).width > 470) { gfs -= 2; ctx.font = '900 ' + gfs + 'px "Archivo Black", sans-serif'; }
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText('CHECKPOINT ' + (ci + 1) + ' - ' + cpNames[ci], 256, 44);
+          ctx.fillText(gateTxt, 256, 44);
           return new THREE.CanvasTexture(cv);
         })();
         const gateMat = new THREE.MeshStandardMaterial({ map: gateTex, side: THREE.FrontSide, roughness: 1 });
