@@ -4,6 +4,15 @@
    pine forest, white fences, purple mountains, ferris wheel, balloons, confetti. */
 (function () {
   const R = 60;
+  let NARROW_T = null; // PIRATE SHIP: road merges 3 lanes -> 1 lane through the ship, then back
+  function hwAt(t) {
+    const H = TRACK_W / 2;
+    if (NARROW_T == null) return H;
+    let d = Math.abs(t - NARROW_T); d = Math.min(d, 1 - d);
+    const A = 0.026, B = 0.085, nrw = TRACK_W / 6 + 0.15;
+    const k = Math.max(0, Math.min(1, (d - A) / (B - A)));
+    return nrw + (H - nrw) * k * k * (3 - 2 * k);
+  }
   let TRACK_W = 16; // per-track road width: three lanes everywhere except Cone Alley
 
   // ---------- the five circuits ----------
@@ -86,6 +95,33 @@
         [-0.30, 1.30, 1.0], [-0.90, 1.30, 1.0], [-1.40, 1.22, 0.9],
         [-1.62, 0.80, 0.6], [-1.58, 0.25, 0.3], [-1.35, -0.25, 0],
         [-1.45, -0.75, 0], [-1.15, -1.05, 0], [-0.85, -1.22, 0]],
+      mountains: []
+    },
+    pirate: {
+      id: 'pirate', name: 'PIRATE SHIP', blurb: 'ships, islands & pier roads', theme: 'pirate',
+      fog: 0xC4ECF6, ground: 0x35B6DE,
+      ctrl: [
+        [-0.55, -1.25, 1.4], [0.00, -1.28, 1.4], [0.60, -1.25, 1.4],
+        [1.10, -1.10, 1.4], [1.45, -0.70, 1.4], [1.50, -0.25, 1.4],
+        [1.35, 0.20, 1.4], [1.30, 0.55, 1.4],
+        [1.15, 0.95, 1.4], [0.667, 0.983, 1.40],
+        [-0.082, 1.017, 1.40],
+        [-0.514, 0.962, 2.40],
+        [-0.925, 1.134, 4.00],
+        [-1.200, 1.497, 5.80],
+        [-1.258, 1.957, 7.60],
+        [-1.074, 2.393, 9.00],
+        [-0.689, 2.684, 9.50],
+        [-0.200, 2.744, 9.50],
+        [0.261, 2.548, 9.50],
+        [0.568, 2.140, 9.50],
+        [0.631, 1.624, 9.50],
+        [0.423, 1.137, 9.50],
+        [-0.008, 0.815, 9.00],
+        [-0.552, 0.750, 8.00],
+        [-1.083, 0.733, 4.50],
+        [-1.62, 0.80, 1.4], [-1.58, 0.25, 1.4], [-1.35, -0.25, 1.4],
+        [-1.45, -0.75, 1.4], [-1.15, -1.05, 1.4], [-0.85, -1.22, 1.4]],
       mountains: []
     },
     desert: {
@@ -190,7 +226,7 @@
 
   function buildWorld(scene, trackId) {
     const def = TRACKS[trackId] || TRACKS.canyon;
-    TRACK_W = def.id === 'worldcup' ? 18 : 16; // WORLD CUP is the widest track in the game
+    NARROW_T = null; TRACK_W = def.id === 'worldcup' ? 18 : 16; // WORLD CUP is the widest track in the game
     const NIGHT = def.id === 'night';
     const DESERT = def.id === 'desert';
     const SKY = def.id === 'rainbow' || def.id === 'space'; // no ground clutter: they float over clouds / through space
@@ -210,6 +246,12 @@
         patch: [0xFFB3D9, 0xFFC9E6, 0xFF9FCB], flower: [0xFFFFFF, 0xFFD23F, 0x7BE0C3, 0xFF8A66],
         bushA: 0x9FE8CF, bushB: 0xB8F2DD, fence: 0xFFFFFF, tire: [0xFF6FA5, 0xFFFFFF, 0x7BE0C3],
         water: { tex: '#FFC2E4', falls: 0xFFD9F0, pool: 0xFFB8E2 } },
+      pirate: { id: 'pirate', tree: 'kit',
+        mtnA: 0x7FA66E, mtnB: 0x8FB87C, snow: 0xFFFFFF, rockA: 0xC9A66B, rockB: 0xB8955A,
+        embank: 0x8B5A33, pineT: 0x6B4A32, pine1: 0x2E8A4A, pine2: 0x3E9E58, rockProp: 0xC9A66B,
+        hill1A: 0xF3D58E, hill1B: 0xF8E0A0, hill2A: 0xE8C77C, hill2B: 0xF3D58E,
+        patch: [0xF3D58E, 0xE8C77C, 0xF8E0A0], flower: [0xFFE08A, 0xFF8A66, 0xFFFFFF, 0xFF6FA5],
+        bushA: 0x3E9E58, bushB: 0x4EB068, fence: 0xB98A5A, tire: [0x1B2A3A, 0xFFFFFF, 0xE23B3B] },
       kingdom: { id: 'kingdom', tree: 'kit',
         mtnA: 0x7FA66E, mtnB: 0x8FB87C, snow: 0xFFFFFF, rockA: 0x9AA0A8, rockB: 0x8A9098,
         embank: 0x7A5A3A, pineT: 0x6B4A32, pine1: 0x2E8A4A, pine2: 0x3E9E58, rockProp: 0x9AA0A8,
@@ -286,6 +328,7 @@
     }
 
     // ---------- sky ----------
+    const PIRATE_PARTS = 6, PIRATE = THEME && THEME.id === 'pirate';
     const SPACE_SKY = THEME && THEME.id === 'space'; // COSMO ALLEY gets a starfield dome instead of a sunny sky
     if (!NIGHT && !SPACE_SKY) {
     const sunTex = circleTexture(ctx => {
@@ -325,7 +368,7 @@
     if (!NIGHT) {
     // mountain ring, snow on the tall peaks (flat-top mesas on desert); none on RAINBOW ROAD: horizon is clouds + balloons
     // none on GLACIER PASS either (his call: no white pyramids) - giant snow pines ring the horizon instead (ice block below)
-    for (let i = 0; !SKY && !(THEME && (THEME.id === 'ice' || THEME.id === 'candy' || THEME.id === 'dubai' || THEME.id === 'beach')) && i < 14; i++) {
+    for (let i = 0; !SKY && !(THEME && (THEME.id === 'ice' || THEME.id === 'candy' || THEME.id === 'dubai' || THEME.id === 'beach' || THEME.id === 'pirate')) && i < 14; i++) {
       const a = i / 14 * Math.PI * 2 + 0.2;
       const r = 215 + ((i * 37) % 60);
       const h = 26 + ((i * 53) % 38);
@@ -414,9 +457,11 @@
     // road ribbon + rocky embankment down to the ground
     (function buildRoad() {
       const N = 420, pos = [], idx = [], epos = [], eidx = [], uvs = [];
-      const hl = TRACK_W / 2, eh = TRACK_W / 2 + 2.6;
+      let shipCut = -1; // PIRATE SHIP: no embankment where the road crosses the ship deck - the hull floats in the sea
+      if (THEME && THEME.id === 'pirate') { let bd = 1e9; for (let q = 0; q <= 900; q++) { const pt = curve.getPointAt(q / 900), d = 1e9; if (d < bd) { bd = d; } } }
       for (let i = 0; i <= N; i++) {
         const f = frameAt(i / N), p = f.p, nx = f.nx, nz = f.nz;
+        const hl = hwAt(i / N), eh = hl + 2.6;
         pos.push(p.x + nx * hl, p.y + 0.02, p.z + nz * hl, p.x - nx * hl, p.y + 0.02, p.z - nz * hl);
         const v = (i / N) * TRACK_LEN / 7;
         uvs.push(1, v, 0, v);
@@ -427,11 +472,15 @@
         if (i < N) {
           const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
           const b = i * 4;
-          // shelf top
-          eidx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-          // skirts: left wall (v0->v2), right wall (v1->v3)
-          eidx.push(b + 2, b + 6, b, b + 6, b + 4, b);
-          eidx.push(b + 1, b + 7, b + 3, b + 1, b + 5, b + 7);
+          if (!(THEME && THEME.id === 'pirate' && p.y > 2.0)) {
+            // shelf top
+            eidx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+            // skirts: left wall (v0->v2), right wall (v1->v3)
+            if (!(THEME && THEME.id === 'pirate' && p.y > 2.0)) { // elevated pirate road: bridge deck on wooden piers, no solid wall
+              eidx.push(b + 2, b + 6, b, b + 6, b + 4, b);
+              eidx.push(b + 1, b + 7, b + 3, b + 1, b + 5, b + 7);
+            }
+          }
         }
       }
       const g = new THREE.BufferGeometry();
@@ -497,9 +546,8 @@
     const kerbW = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
     const KLEN = 1.62, KN = Math.ceil(TRACK_LEN / KLEN);
     const kerbG = NIGHT ? new THREE.BoxGeometry(1.4, 0.12, KLEN + 0.12) : new THREE.BoxGeometry(1.05, 0.2, KLEN + 0.12);
-    const koff = NIGHT ? TRACK_W / 2 + 0.72 : TRACK_W / 2 + 0.55;
     for (let i = 0; def.id !== 'rainbow' && i < KN; i++) {
-      const f = frameAt(i / KN), p = f.p;
+      const f = frameAt(i / KN), p = f.p, koff = hwAt(i / KN) + (NIGHT ? 0.72 : 0.55);
       [-1, 1].forEach(side => {
         const k = new THREE.Mesh(kerbG, (i % 2 === 0) ? kerbR : kerbW);
         k.position.set(p.x + f.nx * side * koff, p.y + 0.06, p.z + f.nz * side * koff);
@@ -515,7 +563,7 @@
         const base = pos.length / 3;
         for (let i = 0; i <= N; i++) {
           const f = frameAt(i / N), p = f.p, nx = f.nx, nz = f.nz;
-          const o1 = side * (TRACK_W / 2 - 0.55), o2 = side * (TRACK_W / 2 - 0.15);
+          const hw0 = hwAt(i / N), o1 = side * (hw0 - 0.55), o2 = side * (hw0 - 0.15);
           pos.push(p.x + nx * o1, p.y + 0.035, p.z + nz * o1, p.x + nx * o2, p.y + 0.035, p.z + nz * o2);
           if (i < N) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         }
@@ -535,6 +583,7 @@
       lanes.forEach(lat => {
         for (let i = 0; i < nD; i++) {
           const t0 = (i * (DASH + GAP)) / TRACK_LEN, t1 = (i * (DASH + GAP) + DASH) / TRACK_LEN;
+          if (hwAt(t0) < TRACK_W / 2 - 0.01 || hwAt(t1) < TRACK_W / 2 - 0.01) continue;
           const f0 = frameAt(t0), f1 = frameAt(t1);
           const b = pos.length / 3;
           pos.push(
@@ -604,20 +653,33 @@
         g.position.set(startP.x, startP.y, startP.z); g.rotation.y = yaw; root.add(g);
         return;
       }
-      const poleM = new THREE.MeshStandardMaterial({ color: 0x14171A, flatShading: true });
-      const poleG = new THREE.CylinderGeometry(0.28, 0.28, 7, 8);
+      const KING = def.id === 'kingdom', PIR = def.id === 'pirate';
+      const poleM = new THREE.MeshStandardMaterial({ color: PIR ? 0x6B4524 : 0x14171A, flatShading: true });
+      const poleG = PIR ? new THREE.CylinderGeometry(0.42, 0.55, 9.6, 7) : new THREE.CylinderGeometry(0.28, 0.28, 7, 8);
       [-TRACK_W / 2 - 1.4, TRACK_W / 2 + 1.4].forEach(off => {
-        const p = new THREE.Mesh(poleG, poleM); p.position.set(off, 3.5, 0); g.add(p);
+        const p = new THREE.Mesh(poleG, poleM); p.position.set(off, PIR ? 4.8 : 3.5, 0); g.add(p);
+        if (PIR) { // ship-mast details: rope coils and a crow's nest ring
+          const ropeM = new THREE.MeshStandardMaterial({ color: 0xD9BD84, flatShading: true });
+          [1.2, 1.9, 2.6].forEach(y => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.11, 5, 10), ropeM); r.rotation.x = Math.PI / 2; r.position.set(off, y, 0); g.add(r); });
+          const nest = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.75, 0.7, 8), new THREE.MeshStandardMaterial({ color: 0x5A3A1E, flatShading: true })); nest.position.set(off, 9.0, 0); g.add(nest);
+        }
       });
-      const KING = def.id === 'kingdom';
+      if (PIR) { // wooden yard-arm across the masts, sign hangs from it on ropes
+        const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, TRACK_W + 6.4, 7), poleM); yard.rotation.z = Math.PI / 2; yard.position.y = 8.6; g.add(yard);
+        const ropeM2 = new THREE.MeshStandardMaterial({ color: 0xD9BD84, flatShading: true });
+        [-1, 1].forEach(sd => [0.38, 0.62].forEach(k => { const rp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.6, 5), ropeM2); rp.position.set(sd * (TRACK_W / 2 + 1.5) * (k > 0.5 ? 0.86 : 1.0), 7.8, 0); g.add(rp); }));
+        const fl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6), new THREE.MeshBasicMaterial({ color: 0x14171A, side: THREE.DoubleSide })); fl.position.set(-TRACK_W / 2 - 1.4 + 1.5, 9.4, 0); g.add(fl);
+        root.userData.gantry = g;
+      }
       const beam = new THREE.Mesh(new THREE.BoxGeometry(TRACK_W + 4.6, 1.7, 0.9),
-        new THREE.MeshStandardMaterial({ color: KING ? 0x7A4E2E : 0xFFE9A8, flatShading: true }));
+        new THREE.MeshStandardMaterial({ color: (KING || PIR) ? 0x7A4E2E : 0xFFE9A8, flatShading: true }));
       beam.position.y = 7; g.add(beam);
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128;
-      const ctx = cv.getContext('2d'); ctx.fillStyle = KING ? '#A8232F' : '#FFE9A8'; ctx.fillRect(0, 0, 1024, 128);
-      if (KING) { ctx.strokeStyle = '#FFD23F'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 1008, 112); }
+      const ctx = cv.getContext('2d'); ctx.fillStyle = PIR ? '#7A4E2E' : KING ? '#A8232F' : '#FFE9A8'; ctx.fillRect(0, 0, 1024, 128);
+      if (PIR) { for (let q = 0; q < 128; q += 32) { ctx.fillStyle = q % 64 ? '#6B4524' : '#8A5C36'; ctx.fillRect(0, q, 1024, 31); ctx.fillStyle = '#3E2812'; ctx.fillRect(0, q + 31, 1024, 2); } for (let q = 0; q < 1024; q += 256) { ctx.fillStyle = '#C9C9C9'; ctx.beginPath(); ctx.arc(24 + q, 20, 7, 0, 7); ctx.arc(24 + q, 108, 7, 0, 7); ctx.fill(); } }
+      if (KING || PIR) { ctx.strokeStyle = PIR ? '#D9BD84' : '#FFD23F'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 1008, 112); }
       ctx.font = (KING ? 90 : 84) + 'px "Archivo Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = KING ? '#FFE9A8' : '#14171A'; ctx.fillText(KING ? "CASTLE" : 'FLASHCARD GP', 512, 70);
+      ctx.fillStyle = (KING || PIR) ? (PIR ? '#FFF1C9' : '#FFE9A8') : '#14171A'; ctx.fillText(PIR ? 'PIRATE SHIP' : KING ? "CASTLE" : 'FLASHCARD GP', 512, 70);
       const ban = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_W + 4.2, 1.45),
         new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
       ban.position.set(0, 7, 0.48); g.add(ban);
@@ -1350,6 +1412,87 @@
         for (let i = 0; i <= 8; i++) for (const sd of [-1, 1]) { const p = beside((t0 + sp * i / 8) % 1, sd * 10.5, 0);
           root.add(mk(new THREE.CylinderGeometry(0.25, 0.3, 3, 6), mat(0xDCE0F5), p.x, p.y + 1.5, p.z)); root.add(mk(new THREE.SphereGeometry(0.5, 8, 6), emis(i % 2 ? 0x54E8FF : 0xFF5AD0, 1.2), p.x, p.y + 3.2, p.z)); }
       })();
+    }
+    if (THEME && THEME.id === 'pirate') {
+      // ===== PIRATE COVE: islands, pier roads over the sea, a huge pirate ship in the water that the road crosses on its deck between the masts. Kenney Pirate Kit 2.1 (CC0, kenney.nl) =====
+      const SR = (function (s) { return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })(777);
+      const tAt = (ux, uz) => { let bt = 0, bd = 1e9; for (let i = 0; i < 900; i++) { const p = curve.getPointAt(i / 900), d = Math.hypot(p.x - ux * R, p.z - uz * R); if (d < bd) { bd = d; bt = i / 900; } } return bt; };
+      const off = (t, o) => { const f = frameAt(t); return { x: f.p.x + f.nx * o, y: f.p.y, z: f.p.z + f.nz * o, f: f }; };
+      const used = [];
+      const free = (x, z, r) => farFromTrack(x, z, TRACK_W / 2 + r + 2) && used.every(u => Math.hypot(u.x - x, u.z - z) > u.r + r);
+      const claim = (x, z, r) => used.push({ x: x, z: z, r: r });
+      const KT = {};
+      const kitReady = (cb) => {
+        const go = () => {
+          const tex = window.FCG_PKITTEX, man = new THREE.LoadingManager();
+          man.setURLModifier(u => /tex-pirate/.test(u) ? tex : u);
+          Object.keys(window.FCG_PKIT).forEach(k => { const mm = k.match(/^(.*)~2$/); if (mm) { window.FCG_PKIT[mm[1]] += window.FCG_PKIT[k]; delete window.FCG_PKIT[k]; } });
+          const ld = new THREE.GLTFLoader(man), keys = Object.keys(window.FCG_PKIT); let n = keys.length;
+          keys.forEach(k => {
+            const b64 = window.FCG_PKIT[k], bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            ld.parse(u8.buffer, '', g => { g.scene.traverse(o => { if (o.isMesh) { o.material.roughness = 1; o.material.metalness = 0; if (o.material.map) { o.material.map.magFilter = THREE.NearestFilter; o.material.map.encoding = THREE.sRGBEncoding; o.material.map.needsUpdate = true; } if (/^rocks-sand/.test(k)) { o.material.map = null; o.material.color.setHex(0xE9C792); } else if (/^ship/.test(k) && o.material.map) o.material.color.setRGB(1, 0.86, 0.74); } }); KT[k] = g.scene; if (--n === 0) cb(); }, () => { if (--n === 0) cb(); });
+          });
+        };
+        if (window.FCG_PKITDONE) go(); else { let left = PIRATE_PARTS; for (let i = 1; i <= PIRATE_PARTS; i++) { const s = document.createElement('script'); s.src = 'pirate-' + i + '.js'; s.onload = () => { if (--left === 0) { window.FCG_PKITDONE = 1; go(); } }; document.head.appendChild(s); } }
+      };
+      const K = (name) => KT[name] ? KT[name].clone() : new THREE.Group();
+      const drop = (name, x, z, s, ry, y) => { const o = K(name); if (s && s.x) o.scale.copy(s); else o.scale.setScalar(s); o.position.set(x, y || 0, z); o.rotation.y = ry || 0; root.add(o); return o; };
+      const SAND = 0xF3D58E, SANDD = 0xE2BE72;
+      const island = (cx, cz, r, top) => {
+        const g = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 7, top + 3, 14), new THREE.MeshStandardMaterial({ color: SAND, flatShading: true, roughness: 1 }));
+        g.position.set(cx, (top - 3) / 2, cz); root.add(g);
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.66, r * 0.8, 0.5, 12), new THREE.MeshStandardMaterial({ color: 0x7DCB5A, flatShading: true, roughness: 1 }));
+        c.position.set(cx, top + 0.2, cz); root.add(c);
+        // shallow ring in the water
+        const w = new THREE.Mesh(new THREE.RingGeometry(r + 6.5, r + 11, 20), new THREE.MeshBasicMaterial({ color: 0xBDF0F8, transparent: true, opacity: 0.5 }));
+        w.rotation.x = -Math.PI / 2; w.position.set(cx, 0.02, cz); root.add(w);
+      };
+      const palm = (x, z, s, ry) => drop(SR() < 0.5 ? 'palm-detailed-bend' : 'palm-bend', x, z, s, ry, 0.9);
+      kitReady(() => {
+        // islands: main island (west, stone gate), lookout island (east)
+        const A = { x: -78, z: 26 }, B = { x: 78, z: 24 };
+        island(A.x, A.z, 36, 1.0); island(B.x, B.z, 27, 1.0);
+        used.push({ x: A.x, z: A.z, r: 0 }); used.pop();
+        // --- huge pirate ship in the water: the road ramps up and crosses its deck through a notch cut in both bulwarks, between the main mast and the bow mast ---
+        {
+          const S = 5.2, SC = { x: -27, z: 108 };
+          const ship = K('ship-pirate-large');
+          ship.scale.setScalar(S);
+          ship.rotation.y = Math.PI * 0.5;
+          ship.position.set(SC.x, -0.5, SC.z);
+          root.add(ship);
+          const f = { p: { x: SC.x, z: SC.z } };
+          claim(f.p.x, f.p.z, 60);
+        }
+        // --- stone gate on the main island ---
+        {
+          const tG = tAt(-1.60, 0.46), f = frameAt(tG);
+          const g = K('castle-gate'); g.scale.set(10, 6.5, 5); g.position.set(f.p.x, f.p.y - 0.4, f.p.z); g.rotation.y = f.yaw; root.add(g);
+          [-1, 1].forEach(sd => { const o = off(tG, sd * 26); const w = K('castle-wall'); w.scale.set(8, 6, 8); w.position.set(o.x, f.p.y - 0.4, o.z); w.rotation.y = f.yaw; root.add(w);
+            const tw = off(tG, sd * 38); drop('tower-complete-large', tw.x, tw.z, 4.2, 0, 0.8); claim(tw.x, tw.z, 9); });
+          claim(f.p.x, f.p.z, 30);
+        }
+        // --- harbor start: docks, barrels, crates, pirate flags ---
+        for (let i = 0; i < 5; i++) [-1, 1].forEach(sd => {
+          const t = (0.962 + i * 0.0165) % 1, p = off(t, sd * (TRACK_W / 2 + 7 + (i % 2) * 2.5)); if (!free(p.x, p.z, 5)) return; claim(p.x, p.z, 5);
+          drop('structure-platform-dock', p.x, p.z, 3.0, p.f.yaw + Math.PI / 2, 0.2);
+          if (i % 2 === 0) { const q = off(t, sd * (TRACK_W / 2 + 7 + (i % 2) * 2.5)); drop(i % 4 === 0 ? 'barrel' : 'crate', q.x, q.z, 2.4, SR() * 6, 1.7); }
+        });
+        [0.972, 0.034].forEach(t => [-1, 1].forEach(sd => { const p = off(t, sd * (TRACK_W / 2 + 4)); drop('flag-pirate-high', p.x, p.z, 4.5, p.f.yaw, 1.4); }));
+        { const G = root.userData.gantry; if (G) { [-1, 1].forEach(sd => { const fl = K('flag-pirate-high'); fl.scale.setScalar(3.2); fl.position.set(sd * (TRACK_W / 2 + 1.4), 9.35, 0); G.add(fl); const bar = K('barrel'); bar.scale.setScalar(2.2); bar.position.set(sd * (TRACK_W / 2 + 4.2), 0, 0); G.add(bar); }); const ch = K('chest'); ch.scale.setScalar(2.4); ch.position.set(-(TRACK_W / 2 + 4.6), 0, 1.5); G.add(ch); } }
+        // --- lookout island: tower, cannons, chest ---
+        { drop('tower-complete-large', B.x + 12, B.z - 6, 4.6, 0, 1.0); claim(B.x + 12, B.z - 6, 12);
+          drop('tower-watch', B.x - 2, B.z + 16, 5.2, 0.5, 1.0); claim(B.x - 2, B.z + 16, 10);
+          drop('chest', B.x + 14, B.z + 12, 3.2, 0.9, 1.0); claim(B.x + 14, B.z + 12, 6); }
+        // cannons along the road after the lookout island
+        for (let i = 0; i < 4; i++) { const t = tAt(1.32, 0.15) + i * 0.012, sd = i % 2 ? 1 : -1, p = off(t, sd * (TRACK_W / 2 + 6)); if (!free(p.x, p.z, 4)) continue; claim(p.x, p.z, 4); drop('cannon-mobile', p.x, p.z, 3.4, p.f.yaw + (sd > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.PI, 1.2); }
+        // palms and rocks on the islands
+        [[A, 36], [B, 27]].forEach(([c, r]) => { for (let i = 0; i < 26; i++) { const a = SR() * 6.283, d = SR() * (r - 4), x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (!free(x, z, 5)) continue; claim(x, z, 5); if (SR() < 0.72) palm(x, z, 3.2 + SR() * 1.4, SR() * 6.3); else drop(SR() < 0.5 ? 'rocks-sand-a' : 'rocks-sand-b', x, z, 1.6 + SR() * 1.2, SR() * 6.3, 0.9); } });
+        // sea scenery: wreck and rowboats in the bay, little rock islets, buoys
+        drop('ship-wreck', -8, -26, 3.0, 0.9, -1.2); claim(-8, -26, 18);
+        [[-30, -8, 0.4], [26, -36, 2.0], [4, 6, 1.1]].forEach(([x, z, a]) => { if (free(x, z, 5)) { drop('boat-row-large', x, z, 3, a, -0.2); claim(x, z, 5); } });
+        for (let i = 0; i < 16; i++) { const a = SR() * 6.283, d = 70 + SR() * 130, x = Math.cos(a) * d, z = Math.sin(a) * d; if (!free(x, z, 9)) continue; claim(x, z, 9); drop(SR() < 0.5 ? 'rocks-sand-a' : 'rocks-sand-b', x, z, 2.2 + SR() * 2.6, SR() * 6.3, -0.6); if (SR() < 0.5) palm(x + 2, z, 3, SR() * 6); }
+      });
     }
     if (THEME && THEME.id === 'kingdom') {
       // ===== CASTLE: storybook countryside built from Kenney CC0 kits (Castle Kit 2.0, Fantasy Town Kit 2.0, Nature Kit 2.1; kenney.nl) =====
@@ -2612,7 +2755,7 @@
         const t = t0 + (t1 - t0) * i / n, f = frameAt(t);
         const f2 = frameAt(Math.min(1, t + 0.004));
         const cross = f.tan.x * f2.tan.z - f.tan.z * f2.tan.x;
-        const off = (TRACK_W / 2 + 2.2) * side;
+        const off = (hwAt(t) + 2.2) * side;
         posts.push(new THREE.Vector3(f.p.x + f.nx * off, f.p.y, f.p.z + f.nz * off));
         keep.push(Math.abs(cross) <= 0.045); // corners stay visually clear: apex kerbs mark the turn
       }
@@ -2657,7 +2800,7 @@
       skid(f.p.x - f.nx * 2.6, f.p.y, f.p.z - f.nz * 2.6, -f.yaw + 0.25, 8);
     });
 
-    if (!NIGHT && !SPACE_SKY) {
+    if (!NIGHT && !SPACE_SKY && !PIRATE) {
     // ground patches
     const patchCols = DESERT ? [0xE3BD7A, 0xEFCF94, 0xDBB26E] : (THEME ? THEME.patch : [0x35bd66, 0x49d77c, 0x3ecf6e]);
     for (let i = 0; i < 55; i++) {
@@ -2848,7 +2991,7 @@
     })();
 
     // ferris wheel landmark (not on WORLD CUP: the stadium + trophy arch are the landmarks)
-    if (!NIGHT && def.id !== 'worldcup' && !SPACE_SKY) (function () {
+    if (!NIGHT && def.id !== 'worldcup' && !SPACE_SKY && !PIRATE) (function () {
       const t = 0.06, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
       const cx = p.x - (-tan.z) * 58, cz = p.z - tan.x * 58;
       const g = new THREE.Group();
@@ -3377,6 +3520,7 @@
     // elsewhere: picket fences only on their segments (inner face hw + 2.2 - 0.07).
     const WALL_LAT = TRACK_W / 2 + 0.94, FENCE_LAT = TRACK_W / 2 + 2.13;
     function barrierAt(t, side) {
+      if (THEME && THEME.id === 'pirate' && hwAt(t) < TRACK_W / 2 - 0.01) return hwAt(t) + 0.94; // narrow ship section: invisible wall just outside the kerb
       if (NIGHT) return WALL_LAT;
       if (SKY) return null; // open edges: fall off, game.js pops you back
       if (THEME && THEME.id === 'worldcup') return null; // sky road: open edges, game.js pops you back
@@ -3812,6 +3956,7 @@
       checkpointNames: def.id === 'worldcup' ? ['SKY CLIMB', 'SPIRAL TOWER', 'CLOUD ESSES', 'STAR JUMP', 'TROPHY DIVE'] : null,
       curve: curve,
       TRACK_W: TRACK_W,
+      hwAt: hwAt,
       tracker: tracker,
       barrierAt: barrierAt,
       slowZones: worldSlowZones,
