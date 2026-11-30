@@ -18,7 +18,7 @@
   function vantaUnlocked() { return raceWins() >= 3; }
   function solarisUnlocked() { return raceWins() >= 5; }
   function jetUnlocked() { return raceWins() >= 10; }
-  function cupUnlocked() { try { return localStorage.getItem('fcg_wc_champion') === '1'; } catch (e) { return false; } }
+  function cupUnlocked() { return false; } // World Cup map removed
   if (Q.get('wcchamp')) try { localStorage.setItem('fcg_wc_champion', '1'); } catch (e) {} // test hook
   try {
     const saved = JSON.parse(localStorage.getItem('fcg_cfg') || 'null');
